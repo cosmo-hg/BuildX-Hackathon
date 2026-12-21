@@ -19,14 +19,29 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run ruff check .
       - run: uv run pytest -q
-  docker:
+  sealed-worker:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - run: docker build -t siteproof .
-      - run: docker run -d --name demo -p 8080:8080 siteproof
-      - name: The demo starts and answers a recorded example
+      - run: docker compose up --build --detach
+      - name: The demo answers a recorded example
         run: |
           curl --fail --silent --retry 20 --retry-delay 1 --retry-all-errors localhost:8080/healthz
           curl --fail --silent localhost:8080/api/examples/rank-then-filter | grep -q '"path"'
+      - name: The web app accepts the worker as sealed, and a good query runs
+        run: docker compose exec -T web siteproof query "SELECT COUNT(*) AS n FROM pages" | tee /dev/stderr | grep -q '\[\[49\]\]'
+      - name: Unsafe queries are refused
+        run: |
+          for sql in "SELECT * FROM read_text('/etc/passwd')" "SELECT getenv('PATH')" "DROP TABLE pages"; do
+            if docker compose exec -T web siteproof query "$sql"; then echo "allowed: $sql"; exit 1; fi
+          done
+      - name: The worker has no network
+        run: docker compose exec -T worker python -c "import pathlib; assert {p.name for p in pathlib.Path('/sys/class/net').iterdir()} == {'lo'}"
+      - name: A worker with a network is rejected
+        run: |
+          docker run --detach --name leaky --volume leaky:/run/siteproof siteproof siteproof worker --socket /run/siteproof/worker.sock
+          sleep 3
+          if docker run --rm --volume leaky:/run/siteproof --env SITEPROOF_WORKER=/run/siteproof/worker.sock siteproof siteproof query "SELECT 1"; then exit 1; fi
+      - if: failure()
+        run: docker compose logs
