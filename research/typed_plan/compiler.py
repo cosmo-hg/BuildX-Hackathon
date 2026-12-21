@@ -7,8 +7,7 @@ dropped or corrected quietly.
 
 from dataclasses import dataclass, field, replace
 
-from siteproof import catalog
-from siteproof.plan import (
+from research.typed_plan.plan import (
     AddPageFacts,
     AddTraffic,
     Aggregate,
@@ -26,6 +25,7 @@ from siteproof.plan import (
     Rank,
     Show,
 )
+from siteproof import catalog
 
 RESERVED = {"crawled", "path"}
 

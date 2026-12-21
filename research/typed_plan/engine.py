@@ -6,8 +6,8 @@ from pathlib import Path
 
 import duckdb
 
-from siteproof.compiler import PlanError, compile_plan
-from siteproof.plan import Query
+from research.typed_plan.compiler import PlanError, compile_plan
+from research.typed_plan.plan import Query
 
 MAX_ROWS = 500
 

@@ -1,13 +1,15 @@
 import pytest
 
-from evals.run import use_sql
 from evals.scoring import tables_match
-from siteproof.planner import Unusable
+from siteproof.analyst import Unusable, read_reply
 
 
-def test_both_approaches_decline_in_the_same_format():
-    with pytest.raises(Unusable, match="question"):
-        use_sql(None, '{"kind": "clarify"}')
+@pytest.mark.parametrize(
+    "reply", ['{"kind": "clarify"}', '{"kind": "query", "sql": "SELECT 1"}', '{"kind": ["query"]}', "no", "[1]"]
+)
+def test_malformed_replies_are_unusable(reply):
+    with pytest.raises(Unusable):
+        read_reply(reply)
 
 
 def t(*rows):
@@ -47,8 +49,8 @@ def test_tables_match(got, want, ordered, expected):
 
 def test_a_repeated_bad_reply_still_gets_every_attempt(monkeypatch, tmp_path):
     from evals import run
+    from siteproof.analyst import Attempt, ask
     from siteproof.llm import Reply
-    from siteproof.planner import Attempt, ask
 
     class Model:
         name, replies = "m", ["bad", "bad", "good"]

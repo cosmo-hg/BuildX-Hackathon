@@ -17,26 +17,24 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict
 from pathlib import Path
 
-from pydantic import ValidationError
-
 from evals.scoring import tables_match
-from siteproof import prompts, sandbox
-from siteproof.compiler import PlanError
+from research.typed_plan.compiler import PlanError
+from research.typed_plan.engine import Engine
+from research.typed_plan.plan import parse
+from research.typed_plan.planner import Planner
+from research.typed_plan.prompts import PLAN
+from siteproof.analyst import Analyst, Attempt, Outcome, read_json
 from siteproof.data import build
-from siteproof.engine import Engine
 from siteproof.llm import ClaudeModel, CodexModel, ModelError, ModelTimeout, Reply
-from siteproof.plan import parse
-from siteproof.planner import MAX_REPAIRS, Attempt, Outcome, Planner, Unusable, ask, explain, read_json
+from siteproof.prompts import SQL
+from siteproof.sandbox import MacSandbox
 
 CACHE = Path(__file__).parent / "cache"
-MAX_ROWS = 2000  # the same as sandbox_worker.py, so neither approach has a tighter limit
+MAX_ROWS = 2000
 CODE = Path(__file__).parent.parent
-VARIANTS = {
-    "plan": prompts.PLAN,
-    "sql": prompts.SQL,
-    "plan_contrast": prompts.PLAN_CONTRAST,
-    "sql_contrast": prompts.SQL_CONTRAST,
-}
+# product: what the app does. unchecked: the same without the allowlist, to see what the check costs.
+# plan: the design that lost. The two "contrast" prompts are only in the frozen-1 tag.
+PROMPTS = {"product": SQL, "unchecked": SQL, "plan": PLAN}
 
 
 def make_model(spec: str):
@@ -69,33 +67,18 @@ class Cached:
         return reply
 
 
-def use_sql(database: Path, text: str) -> Attempt:
-    data = read_json(text)
-    kind = data.get("kind")
-    if kind in ("clarify", "unsupported"):  # held to exactly the same format as the plan approach
-        try:
-            declined = parse(data)
-        except ValidationError as error:
-            raise Unusable(explain(error)) from None
-        return Attempt(None, kind, declined.question if kind == "clarify" else declined.reason)
-    if kind != "query" or set(data) != {"kind", "reading", "sql"} or not all(isinstance(v, str) for v in data.values()):
-        raise Unusable('expected "kind", "reading" and "sql" for a query, or a "clarify" or "unsupported" reply')
-    table = sandbox.run(database, data["sql"])
-    if "error" in table:
-        raise Unusable(table["error"])
-    return Attempt(None, kind, data["reading"], result=table)
-
-
 class Shops:
     def __init__(self, folder: Path, seeds: list[int]):
         self.files = [build(folder / f"shop{s}.duckdb", s, keep_raw=False) for s in seeds]
         self.engines = [Engine(f, exact=True, max_rows=MAX_ROWS) for f in self.files]
+        self.product = [MacSandbox(f) for f in self.files]
+        self.unchecked = [MacSandbox(f, checked=False) for f in self.files]
         self.references: dict[tuple[int, str], dict] = {}
 
     def reference(self, n: int, question: dict) -> dict:
         key = (n, question["id"])
         if key not in self.references:
-            table = sandbox.run(self.files[n], question["sql"])
+            table = self.unchecked[n].run(question["sql"], MAX_ROWS)
             if "error" in table:
                 raise RuntimeError(f"reference SQL for {question['id']} failed: {table['error']}")
             self.references[key] = table
@@ -110,8 +93,8 @@ def is_correct(question: dict, approach: str, attempt: Attempt, shops: Shops) ->
         return True
     data = read_json(attempt.reply.text)
     for n in range(len(shops.files)):
-        if approach.startswith("sql"):
-            got = sandbox.run(shops.files[n], data["sql"])
+        if approach != "plan":
+            got = getattr(shops, approach)[n].run(data["sql"], MAX_ROWS)
             if "error" in got:
                 return False
         else:
@@ -127,12 +110,10 @@ def is_correct(question: dict, approach: str, attempt: Attempt, shops: Shops) ->
 
 def run_one(question: dict, approach: str, model, shops: Shops) -> dict:
     try:
-        if approach.startswith("sql"):
-            outcome = ask(
-                model, question["question"], VARIANTS[approach], lambda t: use_sql(shops.files[0], t), MAX_REPAIRS
-            )
+        if approach == "plan":
+            outcome = Planner(model, shops.engines[0]).ask(question["question"])
         else:
-            outcome = Planner(model, shops.engines[0], VARIANTS[approach]).ask(question["question"])
+            outcome = Analyst(model, getattr(shops, approach)[0], MAX_ROWS, steps=False).ask(question["question"])
     except ModelTimeout as error:
         outcome = Outcome([Attempt(Reply("", getattr(model.model, "timeout", 0)), error=str(error))])
     row = {k: question[k] for k in ("id", "family", "category", "label", "pair")}
@@ -169,8 +150,15 @@ def digest(*parts: bytes) -> str:
 
 def describe_run(args, questions: list[dict], model) -> dict:
     """Everything that could change a score. A run can only be resumed if all of it is identical."""
-    code = sorted([*(CODE / "siteproof").glob("*.py"), CODE / "evals" / "scoring.py", CODE / "evals" / "run.py"])
-    skip = {"web.py", "agent.py", "cli.py"}
+    code = sorted(
+        [
+            *(CODE / "siteproof").glob("*.py"),
+            *(CODE / "research" / "typed_plan").glob("*.py"),
+            CODE / "evals" / "scoring.py",
+            CODE / "evals" / "run.py",
+        ]
+    )
+    skip = {"web.py", "agent.py", "cli.py", "worker_server.py"}
     return {
         "questions_file": digest(args.questions.read_bytes()),
         "question_ids": [q["id"] for q in questions],
@@ -178,7 +166,7 @@ def describe_run(args, questions: list[dict], model) -> dict:
         "seeds": args.seeds,
         "model": args.model,
         "effort": model.setting,
-        "prompts": {k: digest(VARIANTS[k].encode()) for k in args.approaches.split(",")},
+        "prompts": {k: digest(PROMPTS[k].encode()) for k in args.approaches.split(",")},
         "code": digest(*(f.read_bytes() for f in code if f.name not in skip)),
         "tool": subprocess.run([args.model.split(":")[0], "--version"], capture_output=True, text=True).stdout.strip(),
     }
@@ -189,7 +177,7 @@ def main() -> None:
     parser.add_argument("--questions", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--model", default="codex:gpt-6-luna")
-    parser.add_argument("--approaches", default="plan,sql")
+    parser.add_argument("--approaches", default="product,unchecked")
     parser.add_argument("--seeds", required=True, help="7,8,9 for practice questions, 101,102,103 for the locked set")
     parser.add_argument("--sample", type=int)
     parser.add_argument("--ids", type=Path, help="file with one question id per line")

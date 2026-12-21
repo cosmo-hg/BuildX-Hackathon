@@ -27,7 +27,8 @@ function table({ columns, rows }) {
 
 function steps(list) {
   return el("ol", { class: "steps" }, ...list.map((s) =>
-    el("li", {}, el("span", {}, s.text), el("span", { class: "count" }, `${show(s.rows)} ${s.rows === 1 ? "row" : "rows"}`))));
+    el("li", {}, el("details", {}, el("summary", {}, s.name.replaceAll("_", " ")), table(s)),
+      el("span", { class: "count" }, `${show(s.count)} ${s.count === 1 ? "row" : "rows"}`))));
 }
 
 function details(title, text) {
@@ -47,10 +48,12 @@ function render(data) {
   card.append(el("p", { class: "reading" }, `How I read it: ${r.reading}`));
   if (r.rows.length > 1) card.append(table(r));
   card.append(...r.notes.map((n) => el("p", { class: "note" }, n)));
-  card.append(el("h3", {}, "Steps"), steps(r.steps));
-  if (data.attempts > 1) card.append(el("p", { class: "hint" }, `The first plan failed its checks. Attempt ${data.attempts} passed.`));
-  card.append(details("Plan the AI wrote", JSON.stringify(data.plan, null, 2)), details("SQL built from the plan", r.sql));
-  if (data.recorded) card.append(el("p", { class: "hint" }, "Recorded plan. The numbers were worked out just now."));
+  if (r.steps.length) card.append(el("h3", {}, "Steps, recomputed one at a time"), steps(r.steps));
+  const used = `Read from: ${r.tables.join(", ")}.` + (r.dates.length ? ` Dates in the query: ${r.dates.join(", ")}.` : "");
+  card.append(el("p", { class: "hint" }, used));
+  if (data.attempts > 1) card.append(el("p", { class: "hint" }, `The first query failed its checks. Attempt ${data.attempts} passed.`));
+  card.append(details("SQL that ran", r.sql));
+  if (data.recorded) card.append(el("p", { class: "hint" }, `Query recorded from ${data.recorded}. The numbers were worked out just now.`));
   return card;
 }
 
@@ -98,7 +101,7 @@ function scores(results) {
 const about = await get("/api/about");
 live = about.live;
 $("#dates").textContent = `${about.first_day} to ${about.last_day}`;
-$("#mode").textContent = live ? `Questions go to ${about.model}. Don't type anything private.` : "No AI model is connected here, so use the recorded examples below.";
+$("#mode").textContent = live ? `Questions go to ${about.model}. Don't type anything private.` : "Live questions are off here, so use the recorded examples below.";
 $("#question").placeholder = "Which slow pages get the most visits?";
 $("#question").disabled = $("form button").disabled = !live;
 $("#examples").append(...about.examples.filter((e) => !e.pair).map((e) => {

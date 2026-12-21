@@ -14,13 +14,11 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from siteproof import catalog
+from siteproof import catalog, worker
+from siteproof.analyst import Analyst, never_crawled, present
 from siteproof.data import build
-from siteproof.engine import Engine
 from siteproof.llm import Model, ModelError, from_environment
-from siteproof.plan import Clarify, Unsupported, parse
-from siteproof.planner import Planner
-from siteproof.prompts import PLAN_CONTRAST
+from siteproof.sandbox import IsolationUnavailable, Runner, find_runner
 
 HERE = Path(__file__).parent
 EXAMPLES = json.loads((HERE / "examples.json").read_text())
@@ -65,7 +63,7 @@ class Question(BaseModel):
     question: str = Field(min_length=3, max_length=300)
 
 
-def create_app(model: Model | None = None, database: Path | None = None) -> FastAPI:
+def create_app(model: Model | None = None, database: Path | None = None, runner: Runner | None = None) -> FastAPI:
     model = model or from_environment()
     database = database or Path(os.getenv("SITEPROOF_DB", "data/shop.duckdb"))
     limits = Limits(int(os.getenv("SITEPROOF_PER_MINUTE", "6")), int(os.getenv("SITEPROOF_PER_DAY", "200")))
@@ -74,9 +72,15 @@ def create_app(model: Model | None = None, database: Path | None = None) -> Fast
     async def lifespan(app: FastAPI):
         if not database.exists():
             database.parent.mkdir(parents=True, exist_ok=True)
-            build(database)
-        app.state.engine = Engine(database)
+            build(database, keep_raw=False)
+        # Only for the recorded examples, whose SQL ships with the app. Live SQL goes to the sealed runner.
+        app.state.examples = worker.connect(str(database))
+        app.state.uncrawled = never_crawled(lambda sql: worker.run(app.state.examples, sql))
+        app.state.runner = runner or find_runner(database)
+        if model and app.state.runner is None:
+            log.warning("live questions are off: there is no verified wall around AI-written SQL on this machine")
         yield
+        app.state.examples.close()
 
     app = FastAPI(title="SiteProof", lifespan=lifespan, docs_url=None, redoc_url=None)
 
@@ -89,7 +93,7 @@ def create_app(model: Model | None = None, database: Path | None = None) -> Fast
     @app.get("/api/about")
     def about():
         return {
-            "live": model is not None,
+            "live": model is not None and app.state.runner is not None,
             "model": model.name if model else None,
             "first_day": str(catalog.FIRST_DAY),
             "last_day": str(catalog.LAST_DAY),
@@ -99,30 +103,33 @@ def create_app(model: Model | None = None, database: Path | None = None) -> Fast
 
     @app.get("/api/examples/{name}")
     def example(name: str):
-        """The plan was recorded. The numbers are worked out now."""
+        """The reply was recorded. The numbers are worked out now."""
         found = next((e for e in EXAMPLES if e["id"] == name), None)
         if found is None:
             raise HTTPException(404, "No such example.")
-        plan = parse(found["plan"])
-        base = {"question": found["question"], "recorded": True, "attempts": 0}
-        if isinstance(plan, Clarify):
-            return base | {"kind": "clarify", "message": plan.question}
-        if isinstance(plan, Unsupported):
-            return base | {"kind": "unsupported", "message": plan.reason}
-        return base | {"kind": "query", "result": app.state.engine.run(plan).as_dict(), "plan": found["plan"]}
+        reply = found["reply"]
+        base = {"question": found["question"], "recorded": found["model"], "attempts": 1, "kind": reply["kind"]}
+        if reply["kind"] != "query":
+            return base | {"message": reply.get("question") or reply["reason"]}
+        result = worker.run(app.state.examples.cursor(), reply["sql"], steps=True)
+        return base | {
+            "result": present(reply["reading"], reply["sql"], json.loads(worker.as_json(result)), app.state.uncrawled)
+        }
 
     @app.post("/api/ask")
     def ask(body: Question, request: Request):
-        if model is None:
-            raise HTTPException(503, "No AI model is connected, so only the recorded examples work.")
+        if model is None or app.state.runner is None:
+            raise HTTPException(503, "Live questions are off here, so only the recorded examples work.")
         refusal = limits.take(request.client.host if request.client else "unknown")
         if refusal:
             raise HTTPException(429, refusal)
         try:
-            outcome = Planner(model, app.state.engine, PLAN_CONTRAST).ask(body.question)
-        except ModelError as error:
-            log.warning("model unavailable: %s", error)
-            raise HTTPException(502, "The AI model didn't respond. Try again, or use a recorded example.") from error
+            outcome = Analyst(model, app.state.runner).ask(body.question)
+        except (ModelError, IsolationUnavailable) as error:
+            log.warning("no answer: %s", error)
+            raise HTTPException(
+                502, "Something behind the demo didn't respond. Try again, or use an example."
+            ) from error
         last = outcome.last
         log.info(
             "asked kind=%s attempts=%d seconds=%.1f output_tokens=%d",
@@ -131,17 +138,12 @@ def create_app(model: Model | None = None, database: Path | None = None) -> Fast
             sum(a.reply.seconds for a in outcome.attempts),
             sum(a.reply.output_tokens for a in outcome.attempts),
         )
-        base = {"question": body.question, "recorded": False, "attempts": len(outcome.attempts)}
+        base = {"question": body.question, "recorded": None, "attempts": len(outcome.attempts)}
         if last.kind == "query":
-            text = last.reply.text
-            plan = json.loads(text[text.find("{") : text.rfind("}") + 1])
-            return base | {"kind": "query", "result": last.result.as_dict(), "plan": plan}
+            return base | {"kind": "query", "result": present(last.message, last.sql, last.result, app.state.uncrawled)}
         if last.kind:
             return base | {"kind": last.kind, "message": last.message}
-        return base | {
-            "kind": "failed",
-            "message": "I couldn't build a valid plan for that, so I'm not going to guess.",
-        }
+        return base | {"kind": "failed", "message": "I couldn't write a valid query for that, so I won't guess."}
 
     @app.get("/healthz")
     def health():

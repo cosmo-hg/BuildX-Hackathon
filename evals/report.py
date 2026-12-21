@@ -9,7 +9,13 @@ import random
 from collections import defaultdict
 from pathlib import Path
 
-PAIRS = [("plan", "sql"), ("plan_contrast", "sql_contrast"), ("plan_contrast", "plan"), ("sql_contrast", "sql")]
+PAIRS = [
+    ("product", "unchecked"),
+    ("plan", "sql"),
+    ("plan_contrast", "sql_contrast"),
+    ("plan_contrast", "plan"),
+    ("sql_contrast", "sql"),
+]
 
 
 def final(row: dict, attempts: int) -> dict:

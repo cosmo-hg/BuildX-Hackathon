@@ -4,9 +4,9 @@ import duckdb
 import pytest
 from pydantic import ValidationError
 
-from siteproof.compiler import PlanError, compile_plan
-from siteproof.engine import Engine
-from siteproof.plan import parse
+from research.typed_plan.compiler import PlanError, compile_plan
+from research.typed_plan.engine import Engine
+from research.typed_plan.plan import parse
 
 JUNE = {"last_days": 30}
 MAY = {"last_days": 30, "skip_days": 30}
