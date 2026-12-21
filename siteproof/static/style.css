@@ -46,9 +46,10 @@ th, td { text-align: left; padding: 0.35rem 0.9rem 0.35rem 0; border-bottom: 1px
 th { color: var(--soft); font-weight: 600; position: sticky; top: 0; background: var(--card); }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
 .steps { list-style: none; padding: 0; margin: 0 0 1rem; counter-reset: step; font-size: 0.9rem; }
-.steps li { counter-increment: step; display: grid; grid-template-columns: 1.4rem 1fr auto; gap: 0.5rem; padding: 0.45rem 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.steps li { counter-increment: step; display: grid; grid-template-columns: 1.4rem minmax(0, 1fr) auto; gap: 0.5rem; padding: 0.45rem 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .steps details { min-width: 0; }
 .steps summary { color: inherit; }
+.steps th, .steps td { white-space: nowrap; overflow-wrap: normal; }
 .steps .scroll { margin: 0.4rem 0; }
 .steps li::before { content: counter(step); color: var(--accent); font-weight: 700; }
 .steps .count { color: var(--soft); white-space: nowrap; font-variant-numeric: tabular-nums; }
