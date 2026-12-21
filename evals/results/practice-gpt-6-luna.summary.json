@@ -1,0 +1,39 @@
+{
+ "scores": {
+  "gpt-6-luna | product | 1 attempt": {
+   "questions": 90,
+   "overall": 93.3,
+   "answerable": 92.9,
+   "among_attempted": 94.2,
+   "coverage": 98.6,
+   "clarified": 100.0,
+   "refused": 93.3,
+   "confidently_wrong": 5.6,
+   "pairs_both_right": "4/4",
+   "seconds": 5.2,
+   "output_tokens": 80,
+   "overall_95": [
+    87.1,
+    98.9
+   ]
+  },
+  "gpt-6-luna | product | with repairs": {
+   "questions": 90,
+   "overall": 93.3,
+   "answerable": 92.9,
+   "among_attempted": 94.2,
+   "coverage": 98.6,
+   "clarified": 100.0,
+   "refused": 93.3,
+   "confidently_wrong": 5.6,
+   "pairs_both_right": "4/4",
+   "seconds": 5.2,
+   "output_tokens": 80,
+   "overall_95": [
+    87.1,
+    98.9
+   ]
+  }
+ },
+ "comparisons": {}
+}

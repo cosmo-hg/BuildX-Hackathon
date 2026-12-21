@@ -1,0 +1,48 @@
+{
+ "questions_file": "3c7d286a01af913b",
+ "question_ids": [
+  "M001",
+  "M002",
+  "M003",
+  "M004",
+  "M005",
+  "M006",
+  "M007",
+  "M008",
+  "M009",
+  "M010",
+  "M011",
+  "M012",
+  "M013",
+  "M014",
+  "M015",
+  "M016",
+  "M017",
+  "M018",
+  "M019",
+  "M020",
+  "M021",
+  "M022",
+  "M023",
+  "M024",
+  "M025",
+  "M026",
+  "M027",
+  "M028",
+  "M029",
+  "M030"
+ ],
+ "approaches": [
+  "product",
+  "unchecked"
+ ],
+ "seeds": "101,102,103",
+ "model": "claude:claude-haiku-5-5",
+ "effort": "",
+ "prompts": {
+  "product": "0be144e236edaabc",
+  "unchecked": "0be144e236edaabc"
+ },
+ "code": "bff0977fce09dbf4",
+ "tool": "2.1.354 (Claude Code)"
+}

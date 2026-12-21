@@ -1,5 +1,7 @@
 # Project plan
 
+> **What happened:** the plan's main idea, a typed plan language, lost its own test. The product switched to checked SQL run in a sealed process, which the Safety section below originally ruled out for the web app. The plan is kept as written. See the [README](../README.md) for the outcome.
+
 Working name: **SiteProof**. It answers plain-English questions about a website's traffic and page health, shows how it got every number, says when it can't answer, and publishes how often it is right.
 
 This is the rebuild of a hackathon project (tag `hackathon`). The plan was argued out between Claude and Codex (GPT-6.3 Astra, high). See "Decisions".
