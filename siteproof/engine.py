@@ -49,8 +49,8 @@ def _answer(columns: list[str], rows: list[list]) -> str:
     if not rows:
         return "No rows match."
     if len(rows) == 1:
-        return "; ".join(f"{c.replace('_', ' ')}: {_say(v)}" for c, v in zip(columns, rows[0])) + "."
-    first = ", ".join(f"{c.replace('_', ' ')} {_say(v)}" for c, v in zip(columns, rows[0]))
+        return "; ".join(f"{c.replace('_', ' ')}: {_say(v)}" for c, v in zip(columns, rows[0], strict=True)) + "."
+    first = ", ".join(f"{c.replace('_', ' ')} {_say(v)}" for c, v in zip(columns, rows[0], strict=True))
     return f"{len(rows)} rows. First row: {first}."
 
 

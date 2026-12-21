@@ -16,6 +16,7 @@ from siteproof.plan import (
     Calculate,
     Condition,
     Filter,
+    Flag,
     FromPages,
     FromSiteDaily,
     FromTraffic,
@@ -313,13 +314,15 @@ def _apply(out: Compiled, step) -> None:
             order.append(f"{q(key.field)} {'DESC' if key.direction == 'highest_first' else 'ASC'} NULLS LAST")
         order += [f"{q(k)} ASC NULLS LAST" for k in out.keys if k not in {s.field for s in step.by}]
         star = "* EXCLUDE (_order)" if out.ordered else "*"
-        sql = f"SELECT {star}, ROW_NUMBER() OVER (ORDER BY {', '.join(order)}) AS _order FROM {before}"
+        # The window is repeated below because QUALIFY would read "_order" as the previous ranking's column.
+        position = f"ROW_NUMBER() OVER (ORDER BY {', '.join(order)})"
+        sql = f"SELECT {star}, {position} AS _order FROM {before}"
         params: list = []
         if step.keep is not None:
-            sql += " QUALIFY _order <= ?"
+            sql += f" QUALIFY {position} <= ?"
             params = [step.keep]
         elif step.keep_percent is not None:
-            sql += " QUALIFY _order <= CEIL(COUNT(*) OVER () * ? / 100.0)"
+            sql += f" QUALIFY {position} <= CEIL(COUNT(*) OVER () * ? / 100.0)"
             params = [step.keep_percent]
         out.ordered = True
         by = ", then ".join(f"{k.field} ({k.direction.replace('_', ' ')})" for k in step.by)
@@ -379,6 +382,20 @@ def _apply(out: Compiled, step) -> None:
             Stage(
                 f"Calculate {step.name} = {step.left} {step.operator} {step.right}",
                 f"SELECT *, {left} {step.operator} {right} AS {q(step.name)} FROM {before}",
+                params,
+            )
+        )
+
+    elif isinstance(step, Flag):
+        sql, params = _where(columns, step.where)
+        known = (
+            f"CASE WHEN crawled THEN COALESCE({sql}, FALSE) END" if "crawled" in columns else f"COALESCE({sql}, FALSE)"
+        )
+        _add(columns, step.name, Column("bool"))
+        out.stages.append(
+            Stage(
+                f"Mark each row as {step.name} when {_say_where(step.where)}",
+                f"SELECT *, {known} AS {q(step.name)} FROM {before}",
                 params,
             )
         )

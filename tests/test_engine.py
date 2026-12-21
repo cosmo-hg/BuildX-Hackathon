@@ -153,6 +153,27 @@ CASES = {
         ),
         "SELECT SUM(views) / 30.0 FROM traffic WHERE date >= '2026-06-01'",
     ),
+    "flag then group": (
+        plan(
+            VIEWS,
+            FACTS,
+            {"op": "flag", "name": "slow", "where": [where("load_ms", ">", 3000)]},
+            {"op": "filter", "where": [where("crawled", "=", True)]},
+            {"op": "aggregate", "by": ["slow"], "measures": [{"name": "v", "fn": "sum", "field": "views"}]},
+        ),
+        f"WITH {V} SELECT load_ms > 3000, SUM(views) FROM v JOIN pages USING (path) GROUP BY 1 ORDER BY 1",
+    ),
+    "rank twice": (  # found by the accuracy test, not by us
+        plan(
+            VIEWS,
+            BUSIEST,
+            FACTS,
+            {"op": "rank", "by": [{"field": "load_ms", "direction": "highest_first"}], "keep": 3},
+            show("path"),
+        ),
+        f"WITH {V}, t AS (SELECT * FROM v ORDER BY views DESC, path LIMIT 10) SELECT path FROM t LEFT JOIN pages "
+        "USING (path) ORDER BY load_ms DESC NULLS LAST, path LIMIT 3",
+    ),
     "months": (
         plan(
             {

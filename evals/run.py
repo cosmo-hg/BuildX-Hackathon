@@ -1,0 +1,193 @@
+"""Runs questions through one or both approaches and scores them. See FORMAT.md for the rules.
+
+uv run python -m evals.run --questions evals/questions_dev.jsonl --sample 20 --model codex:gpt-6-luna --out evals/results/dev.jsonl
+
+Progress lines never show a question or a score, so a locked set can run without anyone seeing it early.
+Interrupted runs resume: finished rows are kept and model replies are cached.
+"""
+
+import argparse
+import hashlib
+import json
+import random
+import tempfile
+import threading
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import asdict
+from pathlib import Path
+
+from evals.scoring import tables_match
+from siteproof import prompts, sandbox
+from siteproof.data import build
+from siteproof.engine import Engine
+from siteproof.llm import ClaudeModel, CodexModel, ModelError, Reply
+from siteproof.plan import parse
+from siteproof.planner import MAX_REPAIRS, Attempt, Planner, Unusable, ask, read_json
+
+CACHE = Path(__file__).parent / "cache"
+VARIANTS = {
+    "plan": prompts.PLAN,
+    "sql": prompts.SQL,
+    "plan_contrast": prompts.PLAN_CONTRAST,
+    "sql_contrast": prompts.SQL_CONTRAST,
+}
+
+
+def make_model(spec: str):
+    provider, name = spec.split(":", 1)
+    return {"codex": CodexModel, "claude": ClaudeModel}[provider](name)
+
+
+class Cached:
+    """Keeps every reply on disk, keyed by exactly what was sent."""
+
+    def __init__(self, model):
+        self.model, self.name = model, model.name
+        self.setting = getattr(model, "effort", "")
+
+    def complete(self, instructions: str, conversation: str) -> Reply:
+        key = hashlib.sha256("\0".join([self.name, self.setting, instructions, conversation]).encode()).hexdigest()
+        file = CACHE / f"{key}.json"
+        if file.exists():
+            return Reply(**json.loads(file.read_text()))
+        try:
+            reply = self.model.complete(instructions, conversation)
+        except ModelError:
+            reply = self.model.complete(instructions, conversation)  # one retry for a dropped connection
+        CACHE.mkdir(exist_ok=True)
+        file.write_text(json.dumps(asdict(reply)))
+        return reply
+
+
+def use_sql(database: Path, text: str) -> Attempt:
+    data = read_json(text)
+    kind = data.get("kind")
+    if kind == "clarify":
+        return Attempt(None, kind, str(data.get("question")))
+    if kind == "unsupported":
+        return Attempt(None, kind, str(data.get("reason")))
+    if kind != "query" or not isinstance(data.get("sql"), str):
+        raise Unusable('expected "kind" to be query, clarify or unsupported, and a query to have "sql"')
+    table = sandbox.run(database, data["sql"])
+    if "error" in table:
+        raise Unusable(table["error"])
+    return Attempt(None, kind, str(data.get("reading")), result=table)
+
+
+class Shops:
+    def __init__(self, folder: Path, seeds: list[int]):
+        self.files = [build(folder / f"shop{s}.duckdb", s, keep_raw=False) for s in seeds]
+        self.engines = [Engine(f) for f in self.files]
+        self.references: dict[tuple[int, str], dict] = {}
+
+    def reference(self, n: int, question: dict) -> dict:
+        key = (n, question["id"])
+        if key not in self.references:
+            table = sandbox.run(self.files[n], question["sql"])
+            if "error" in table:
+                raise RuntimeError(f"reference SQL for {question['id']} failed: {table['error']}")
+            self.references[key] = table
+        return self.references[key]
+
+
+def is_correct(question: dict, approach: str, attempt: Attempt, shops: Shops) -> bool:
+    wanted = {"answerable": "query", "ambiguous": "clarify", "unsupported": "unsupported"}[question["label"]]
+    if attempt.kind != wanted:
+        return False
+    if wanted != "query":
+        return True
+    data = read_json(attempt.reply.text)
+    for n in range(len(shops.files)):
+        if approach.startswith("sql"):
+            got = sandbox.run(shops.files[n], data["sql"])
+            if "error" in got:
+                return False
+        else:
+            result = shops.engines[n].run(parse(data), evidence=False)
+            got = {"columns": result.columns, "rows": result.rows}
+        if not tables_match(got, shops.reference(n, question), question["ordered"]):
+            return False
+    return True
+
+
+def run_one(question: dict, approach: str, model, shops: Shops) -> dict:
+    if approach.startswith("sql"):
+        outcome = ask(
+            model, question["question"], VARIANTS[approach], lambda t: use_sql(shops.files[0], t), MAX_REPAIRS
+        )
+    else:
+        outcome = Planner(model, shops.engines[0], VARIANTS[approach]).ask(question["question"])
+    row = {k: question[k] for k in ("id", "family", "category", "label", "pair")}
+    row |= {"approach": approach, "model": model.name, "attempts": []}
+    for attempt in outcome.attempts:
+        row["attempts"].append(
+            {
+                "kind": attempt.kind,
+                "correct": is_correct(question, approach, attempt, shops),
+                "error": attempt.error,
+                "reply": attempt.reply.text,
+                "seconds": round(attempt.reply.seconds, 2),
+                "output_tokens": attempt.reply.output_tokens,
+            }
+        )
+    return row
+
+
+def sample(questions: list[dict], size: int, seed: int = 2026) -> list[dict]:
+    """A fixed selection that keeps the category mix and spreads over families."""
+    rng, chosen = random.Random(seed), []
+    for category in sorted({q["category"] for q in questions}):
+        group = [q for q in questions if q["category"] == category]
+        rng.shuffle(group)
+        seen: set[str] = set()
+        group.sort(key=lambda q: q["family"] in seen or seen.add(q["family"]) or False)
+        chosen += group[: round(size * len(group) / len(questions))]
+    return sorted(chosen, key=lambda q: q["id"])
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--questions", type=Path, required=True)
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--model", default="codex:gpt-6-luna")
+    parser.add_argument("--approaches", default="plan,sql")
+    parser.add_argument("--seeds", default="7,8,9")
+    parser.add_argument("--sample", type=int)
+    parser.add_argument("--ids", type=Path, help="file with one question id per line")
+    parser.add_argument("--workers", type=int, default=3)
+    args = parser.parse_args()
+
+    questions = [json.loads(line) for line in args.questions.read_text().splitlines()]
+    if args.sample:
+        questions = sample(questions, args.sample)
+    if args.ids:
+        wanted = set(args.ids.read_text().split())
+        questions = [q for q in questions if q["id"] in wanted]
+    model = Cached(make_model(args.model))
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    done = set()
+    if args.out.exists():
+        done = {(r["id"], r["approach"], r["model"]) for r in map(json.loads, args.out.read_text().splitlines())}
+    jobs = [(q, a) for q in questions for a in args.approaches.split(",") if (q["id"], a, model.name) not in done]
+    random.Random(1).shuffle(jobs)
+    lock, failures = threading.Lock(), []
+    with tempfile.TemporaryDirectory() as folder, ThreadPoolExecutor(args.workers) as pool, args.out.open("a") as out:
+        shops = Shops(Path(folder), [int(s) for s in args.seeds.split(",")])
+        futures = {pool.submit(run_one, q, a, model, shops): (q["id"], a) for q, a in jobs}
+        for n, future in enumerate(as_completed(futures), 1):
+            try:
+                row = future.result()
+            except ModelError as error:
+                failures.append(str(error)[:200])
+                continue
+            with lock:
+                out.write(json.dumps(row, ensure_ascii=False) + "\n")
+                out.flush()
+            if n % 10 == 0 or n == len(jobs):
+                print(f"{n}/{len(jobs)} finished", flush=True)
+    if failures:
+        raise SystemExit(f"{len(failures)} calls failed and were not scored. Run again to resume. First: {failures[0]}")
+
+
+if __name__ == "__main__":
+    main()

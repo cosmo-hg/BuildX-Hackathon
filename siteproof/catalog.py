@@ -81,7 +81,10 @@ Meaning
 - "Broken page" means status_code 404. "Slow page" with no threshold given means load_ms over 3000.
 - "Too long" titles are over 60 characters and "too long" descriptions are over 160, if no number is given.
 - A page with no traffic in the period has 0 views.
-- When ranking, ties are broken by the lowest path (or other label) alphabetically.
+- Months are text like 2026-06. Weekdays are full English names.
+- The top or bottom N percent of rows means that count rounded up.
+- When ranking, ties are broken by the lowest path (or other label) alphabetically, or the earliest date.
+- Traffic totals and rankings include uncrawled pages, unless the question is about crawled pages or a page fact.
 
 Not in the data (answer "unsupported")
 - Distinct users over more than one day, or users per page, channel or device.

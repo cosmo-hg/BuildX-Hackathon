@@ -2,14 +2,14 @@
 
 import re
 from datetime import date, timedelta
-from typing import Annotated, Literal, Union
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from siteproof.catalog import FIRST_DAY, LAST_DAY
 
 Name = Annotated[str, Field(max_length=60)]
-Scalar = Union[bool, int, float, str]
+Scalar = bool | int | float | str
 
 
 class Strict(BaseModel):
@@ -172,6 +172,11 @@ class Calculate(NewName):
     right: Name | float
 
 
+class Flag(NewName):
+    op: Literal["flag"]
+    where: Where = Field(min_length=1, max_length=12)
+
+
 class PercentOfTotal(NewName):
     op: Literal["percent_of_total"]
     field: Name
@@ -184,7 +189,7 @@ class Show(Strict):
 
 Start = Annotated[FromPages | FromTraffic | FromSiteDaily, Field(discriminator="source")]
 Step = Annotated[
-    Filter | AddPageFacts | AddTraffic | Rank | Aggregate | Calculate | PercentOfTotal | Show,
+    Filter | AddPageFacts | AddTraffic | Rank | Aggregate | Calculate | Flag | PercentOfTotal | Show,
     Field(discriminator="op"),
 ]
 
