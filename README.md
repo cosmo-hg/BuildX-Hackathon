@@ -2,7 +2,7 @@
 
 Ask a website's traffic and page data a question in plain English. Get an answer you can check.
 
-An AI model writes one database query. It never sees the data or the result, so it can't invent a number. The query is checked, run in a sealed process, and shown next to the answer.
+An AI model writes one database query. The database works out the numbers, and a template presents them. The query is checked, run in a sealed process, and shown next to the answer, because a valid query can still answer the wrong question.
 
 ![checks](https://github.com/cosmo-hg/BuildX-Hackathon/actions/workflows/ci.yml/badge.svg)
 
@@ -14,12 +14,16 @@ I built a small plan language so the AI would never write SQL. It seemed safer. 
 |---|---|---|---|
 | AI writes SQL | **98.3%** | **98.3%** | 0 to 1.7% |
 | AI fills in my plan language | 85.0% | 88.3% | 6.7 to 11.7% |
+| AI writes SQL, with extra examples | **96.7%** | **98.3%** | 0 to 1.7% |
+| Plan language, with extra examples | 83.3% | 88.3% | 5.0 to 13.3% |
+
+The last two rows are the main comparison I [committed to in advance](evals/PREREGISTRATION.md). The gap was 13.3 points for GPT (95% range 3.4 to 23.7) and 10 points for Claude (1.6 to 19.4).
 
 The plan language couldn't say things like "slower than the average *for its own section*". Worse, the model then often returned a confident wrong answer instead of declining.
 
-I also tried to fix the most common practice mistake with two contrasting examples in the prompt. Practice scores rose by 7.8 points. On unseen questions the gain was **zero or slightly negative**. Without a locked set, I would have reported it as a success.
+The extra examples were an experiment: two contrasting cases aimed at the most common practice mistake. They raised the plan language's practice score with GPT by 7.8 points (77 to 84 of 90). On the locked questions the change was **-1.7 points for GPT and zero for Claude**. Without a locked set, I would have reported a success.
 
-The finished product then got its own test on 30 new, harder questions:
+The finished product then got its own test on 30 new questions, written to be harder:
 
 | 30 new locked questions, run once | Right | Range the true rate could be in (95%) |
 |---|---|---|
@@ -29,7 +33,8 @@ The finished product then got its own test on 30 new, harder questions:
 ### What these scores don't show
 
 - The code, questions and reference answers were AI-generated, on made-up data. No human has independently checked the questions. GPT-6.3 answered 45 of the 73 locked answerable questions blind and agreed with every reference.
-- The locked questions are worded carefully. On 90 looser practice questions, the product scores **93%**. Expect real, vague questions to do worse still.
+- The ranges assume the questions are independent, and say nothing about accuracy on a real website.
+- On the 90 practice questions, the product scores **93%**. Real questions may do worse.
 - Each question ran once, so nothing here measures run-to-run luck.
 - The second model shares a family with the question author.
 
@@ -41,7 +46,7 @@ All six practice misses, from [the raw results](evals/results/practice-gpt-6-lun
 
 | Question | What went wrong |
 |---|---|
-| "What are the top 10 pages by views, and their title tags?" (and one like it) | A busy page was never crawled, so it has no title. The AI dropped it without being asked to |
+| "What are the top 10 pages by views, and their title tags?" (and one like it) | A busy page was never crawled, so its title is unknown. The AI left the page out instead of listing it |
 | "Give both averages in one row" (and one like it) | Right numbers, wrong shape: two rows |
 | "What is the title tag of /sale?" | Returned nothing instead of saying the page was never crawled |
 | "Which of our 3 channels brings the most views?" | There are 5 channels. It asked which 3, instead of correcting the number and answering |
@@ -58,7 +63,7 @@ uv run siteproof serve
 
 Open http://localhost:8080. The recorded examples replay queries a model wrote earlier, and work out the numbers fresh.
 
-For live questions, copy `.env.example` to `.env` and fill in a model. Any service that follows the OpenAI chat format works.
+For live questions, copy `.env.example` to `.env` and fill in a model. It needs a service that accepts OpenAI-style chat completions requests.
 
 ```bash
 docker compose up --build
@@ -97,9 +102,9 @@ flowchart LR
 1. **An allowlist.** DuckDB's own parser reads the query. Only three tables, about 100 functions and basic SELECT parts are allowed. Replaying 190 correct queries, it blocked none.
 2. **A wall.** Each query gets its own short-lived process with time, memory and output limits. On macOS the system blocks its network, writes, other programs and your files. On Linux it runs in a container with no network and no keys.
 
-If the app can't confirm the wall is up, live questions switch off. There is no weaker fallback. Tests try to break both locks on every change.
+If the app can't confirm the wall is up, live questions switch off. There is no weaker fallback. Tests try to break both locks on every pull request.
 
-**The data is realistic in its faults.** The fictional shop has tracking parameters, redirects, repeat crawls and pages the crawl never reached. Tests prove that cleaning keeps every view and that joining never changes a total.
+**The data is realistic in its faults.** The fictional shop has tracking parameters, redirects, repeat crawls and pages the crawl never reached. Tests check that cleaning keeps every view and that adding page facts to traffic keeps the total.
 
 ## Limits
 

@@ -5,5 +5,5 @@
   {"name": "First test: AI writes SQL (60 questions)", "score": 98.3},
   {"name": "First test: my own plan language (60 questions)", "score": 85}
  ],
- "caveat": "Main model: gpt-6-luna. 30 of 30 still allows a true rate as low as 88%. Questions and answers were written by AI and use made-up data. On vaguer practice questions the product scored 93%."
+ "caveat": "Main model: gpt-6-luna. 30 of 30 still allows a true rate as low as 88%, and says nothing about real websites. Questions and answers were written by AI and use made-up data. On 90 practice questions the product scored 93%."
 }

@@ -16,4 +16,4 @@ It lost to plain AI-written SQL by 13.3 points with gpt-6-luna and 10 points wit
 
 The language could have been extended. Each addition would have rebuilt something SQL already does, so it was dropped.
 
-To reproduce the comparison, check out the tag `frozen-1`.
+To reproduce the comparison, check out the tag `frozen-1` and copy in `evals/questions_locked.jsonl` from the main branch. The questions were only published after the run.
