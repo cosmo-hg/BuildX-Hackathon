@@ -63,7 +63,11 @@ def _crawl_rows(rng: random.Random) -> list[list]:
     rows = []
     for path, section in paths:
         name = path.rsplit("/", 1)[-1].replace("-", " ").title() or "Fernway"
-        title = f"{name} | Fernway" if rng.random() < 0.5 else f"{name}: honest advice and gear tested outdoors by Fernway staff"
+        title = (
+            f"{name} | Fernway"
+            if rng.random() < 0.5
+            else f"{name}: honest advice and gear tested outdoors by Fernway staff"
+        )
         description = f"{name} from Fernway. " + "Tested on real trips by people who camp. " * rng.choice([1, 2, 3, 4])
         roll = rng.random()
         if roll < 0.10:
@@ -80,8 +84,18 @@ def _crawl_rows(rng: random.Random) -> list[list]:
         words = int(rng.lognormvariate(6.4 if section == "blog" else 5.4, 0.5))
         load = int(rng.lognormvariate(7.5, 0.45))
         rows.append(
-            [DOMAIN + path, "2026-06-30 09:00:00", status, title, description.strip(),
-             "Non-Indexable" if noindex or status == 404 else "Indexable", words, rng.randint(0, 60), load, ""]
+            [
+                DOMAIN + path,
+                "2026-06-30 09:00:00",
+                status,
+                title,
+                description.strip(),
+                "Non-Indexable" if noindex or status == 404 else "Indexable",
+                words,
+                rng.randint(0, 60),
+                load,
+                "",
+            ]
         )
     # An older crawl of the same pages under a different spelling. The newest row must win.
     for row in rng.sample(rows[1:], 8):
@@ -121,7 +135,11 @@ def _traffic_rows(rng: random.Random) -> tuple[list[list], list[list]]:
                     views = max(0, round(rng.gauss(expected, math.sqrt(expected) + 0.05 * expected)))
                     if not views:
                         continue
-                    entrances = sum(rng.random() < 0.45 for _ in range(views)) if views < 40 else round(views * rng.uniform(0.4, 0.5))
+                    entrances = (
+                        sum(rng.random() < 0.45 for _ in range(views))
+                        if views < 40
+                        else round(views * rng.uniform(0.4, 0.5))
+                    )
                     sessions += entrances
                     seconds = round(views * rng.uniform(12, 75))
                     roll, url = rng.random(), DOMAIN + path
@@ -150,10 +168,18 @@ def build(target: str | Path, seed: int = 7, keep_raw: bool = True) -> Path:
     try:
         with tempfile.TemporaryDirectory() as folder:
             for table, columns, rows in (
-                ("raw_crawl", "address VARCHAR, crawled_at TIMESTAMP, status_code INTEGER, title VARCHAR, description VARCHAR, "
-                 "indexability VARCHAR, word_count INTEGER, inlinks INTEGER, load_ms INTEGER, redirect_to VARCHAR", crawl),
-                ("raw_traffic", "date DATE, page_location VARCHAR, channel VARCHAR, device VARCHAR, views INTEGER, "
-                 "entrances INTEGER, engaged_seconds INTEGER", traffic),
+                (
+                    "raw_crawl",
+                    "address VARCHAR, crawled_at TIMESTAMP, status_code INTEGER, title VARCHAR, description VARCHAR, "
+                    "indexability VARCHAR, word_count INTEGER, inlinks INTEGER, load_ms INTEGER, redirect_to VARCHAR",
+                    crawl,
+                ),
+                (
+                    "raw_traffic",
+                    "date DATE, page_location VARCHAR, channel VARCHAR, device VARCHAR, views INTEGER, "
+                    "entrances INTEGER, engaged_seconds INTEGER",
+                    traffic,
+                ),
                 ("site_daily", "date DATE PRIMARY KEY, users INTEGER, new_users INTEGER", daily),
             ):
                 file = Path(folder) / f"{table}.csv"
@@ -174,7 +200,9 @@ def _clean(con: duckdb.DuckDBPyConnection) -> None:
     """Turn raw exports into one row per page and one row per date + page + channel + device."""
     crawl = con.execute("SELECT DISTINCT address, redirect_to FROM raw_crawl").fetchall()
     redirects = {clean_path(a): clean_path(to) for a, to in crawl if to}
-    urls = {a for a, _ in crawl} | {u for (u,) in con.execute("SELECT DISTINCT page_location FROM raw_traffic").fetchall()}
+    urls = {a for a, _ in crawl} | {
+        u for (u,) in con.execute("SELECT DISTINCT page_location FROM raw_traffic").fetchall()
+    }
     con.execute("CREATE TEMP TABLE url_map (url VARCHAR PRIMARY KEY, path VARCHAR NOT NULL)")
     con.executemany("INSERT INTO url_map VALUES (?, ?)", [(u, resolve(clean_path(u), redirects)) for u in sorted(urls)])
     con.execute("""

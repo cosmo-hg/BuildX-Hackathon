@@ -26,7 +26,13 @@ def test_newest_crawl_wins_and_redirects_are_not_pages(con):
 
 def test_faults_are_present(con):
     assert one(con, "SELECT COUNT(DISTINCT path) FROM traffic WHERE path NOT IN (SELECT path FROM pages)") == 4
-    for fault in ("description IS NULL", "title IS NULL", "duplicate_description", "status_code = 404", "NOT indexable"):
+    for fault in (
+        "description IS NULL",
+        "title IS NULL",
+        "duplicate_description",
+        "status_code = 404",
+        "NOT indexable",
+    ):
         assert one(con, f"SELECT COUNT(*) FROM pages WHERE {fault}") > 0, fault
 
 

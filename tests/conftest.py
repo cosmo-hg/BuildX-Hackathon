@@ -1,3 +1,5 @@
+import shutil
+
 import duckdb
 import pytest
 
@@ -10,7 +12,8 @@ def shop(tmp_path_factory):
 
 
 @pytest.fixture()
-def con(shop):
-    connection = duckdb.connect(str(shop), read_only=True)
+def con(shop, tmp_path):
+    # A copy, because DuckDB won't open one file twice in a process with different safety settings.
+    connection = duckdb.connect(str(shutil.copy(shop, tmp_path / "copy.duckdb")), read_only=True)
     yield connection
     connection.close()

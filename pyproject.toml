@@ -20,7 +20,11 @@ build-backend = "hatchling.build"
 packages = ["siteproof"]
 
 [tool.ruff]
-line-length = 110
+line-length = 120
+extend-exclude = ["legacy"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
