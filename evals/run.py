@@ -21,6 +21,7 @@ from pydantic import ValidationError
 
 from evals.scoring import tables_match
 from siteproof import prompts, sandbox
+from siteproof.compiler import PlanError
 from siteproof.data import build
 from siteproof.engine import Engine
 from siteproof.llm import ClaudeModel, CodexModel, ModelError, ModelTimeout, Reply
@@ -44,14 +45,16 @@ def make_model(spec: str):
 
 
 class Cached:
-    """Keeps every reply on disk, keyed by exactly what was sent."""
+    """Keeps every reply on disk. Make one per question and approach, because each attempt must be a new call."""
 
-    def __init__(self, model):
-        self.model, self.name = model, model.name
+    def __init__(self, model, job: str = ""):
+        self.model, self.name, self.job, self.calls = model, model.name, job, 0
         self.setting = getattr(model, "effort", "")
 
     def complete(self, instructions: str, conversation: str) -> Reply:
-        key = hashlib.sha256("\0".join([self.name, self.setting, instructions, conversation]).encode()).hexdigest()
+        self.calls += 1
+        sent = [self.name, self.setting, self.job, str(self.calls), instructions, conversation]
+        key = hashlib.sha256("\0".join(sent).encode()).hexdigest()
         file = CACHE / f"{key}.json"
         if file.exists():
             return Reply(**json.loads(file.read_text()))
@@ -86,7 +89,7 @@ def use_sql(database: Path, text: str) -> Attempt:
 class Shops:
     def __init__(self, folder: Path, seeds: list[int]):
         self.files = [build(folder / f"shop{s}.duckdb", s, keep_raw=False) for s in seeds]
-        self.engines = [Engine(f) for f in self.files]
+        self.engines = [Engine(f, exact=True, max_rows=MAX_ROWS) for f in self.files]
         self.references: dict[tuple[int, str], dict] = {}
 
     def reference(self, n: int, question: dict) -> dict:
@@ -112,8 +115,9 @@ def is_correct(question: dict, approach: str, attempt: Attempt, shops: Shops) ->
             if "error" in got:
                 return False
         else:
-            result = shops.engines[n].run(parse(data), evidence=False, max_rows=MAX_ROWS)
-            if result.notes:  # cut short
+            try:
+                result = shops.engines[n].run(parse(data))
+            except PlanError:  # too many rows on this shop
                 return False
             got = {"columns": result.columns, "rows": result.rows}
         if not tables_match(got, shops.reference(n, question), question["ordered"]):
@@ -213,7 +217,7 @@ def main() -> None:
     lock, failures = threading.Lock(), []
     with tempfile.TemporaryDirectory() as folder, ThreadPoolExecutor(args.workers) as pool, args.out.open("a") as out:
         shops = Shops(Path(folder), [int(s) for s in args.seeds.split(",")])
-        futures = {pool.submit(run_one, q, a, model, shops): (q["id"], a) for q, a in jobs}
+        futures = [pool.submit(run_one, q, a, Cached(model.model, f"{q['id']} {a}"), shops) for q, a in jobs]
         for n, future in enumerate(as_completed(futures), 1):
             try:
                 row = future.result()

@@ -10,3 +10,5 @@ __pycache__/
 credentials.json
 evals/cache/
 dist/
+.claude/
+data/

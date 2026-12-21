@@ -140,6 +140,8 @@ def _say_condition(c: Condition) -> str:
     if c.test in ("missing", "present"):
         return f"{c.field} is {c.test}"
     value = ", ".join(map(str, c.value)) if isinstance(c.value, list) else c.value
+    if isinstance(value, bool):
+        value = "true" if value else "false"
     return f"{c.field} {c.test.replace('_', ' ')} {value}"
 
 

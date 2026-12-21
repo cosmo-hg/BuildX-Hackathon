@@ -1,0 +1,32 @@
+name: checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]  # the sealed box for AI-written SQL can only be tested on macOS
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked --all-extras
+      - run: uv run ruff format --check .
+      - run: uv run ruff check .
+      - run: uv run pytest -q
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t siteproof .
+      - run: docker run -d --name demo -p 8080:8080 siteproof
+      - name: The demo starts and answers a recorded example
+        run: |
+          curl --fail --silent --retry 20 --retry-delay 1 --retry-all-errors localhost:8080/healthz
+          curl --fail --silent localhost:8080/api/examples/rank-then-filter | grep -q '"path"'

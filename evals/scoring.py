@@ -27,22 +27,43 @@ def same(a, b) -> bool:
     return abs(a - b) <= max(0.051, 0.0005 * abs(b))
 
 
-def _sort_key(row):
-    return [(v is not None, isinstance(v, str), v if isinstance(v, str) else float(v or 0)) for v in map(tidy, row)]
+def _pair_up(got: list, want: list, equal) -> bool:
+    """True if every item in want can be matched to its own item in got (bipartite matching, without recursion)."""
+    options = [[i for i, g in enumerate(got) if equal(g, w)] for w in want]
+    owner: dict[int, int] = {}
+    for start in range(len(want)):
+        queue, reached_from, free = [start], {}, None
+        for k in queue:
+            for i in options[k]:
+                if i in reached_from:
+                    continue
+                reached_from[i] = k
+                if i not in owner:
+                    free = i
+                    break
+                queue.append(owner[i])
+            if free is not None:
+                break
+        if free is None:
+            return False
+        held = {k: i for i, k in owner.items()}
+        while free is not None:  # hand each item along the chain, back to the start
+            k = reached_from[free]
+            owner[free] = k
+            free = held.get(k)
+    return True
+
+
+def _same_row(got, want) -> bool:
+    return all(map(same, got, want))
 
 
 def _rows_match(got, want, ordered: bool) -> bool:
     if ordered:
-        return all(all(map(same, g, w)) for g, w in zip(got, want, strict=True))
-    if all(all(map(same, g, w)) for g, w in zip(sorted(got, key=_sort_key), sorted(want, key=_sort_key), strict=True)):
+        return all(map(_same_row, got, want))
+    if Counter(tuple(map(tidy, r)) for r in got) == Counter(tuple(map(tidy, r)) for r in want):
         return True
-    left = list(got)  # sorting can misalign rows whose numbers differ only by rounding, so fall back to matching
-    for w in want:
-        hit = next((i for i, g in enumerate(left) if all(map(same, g, w))), None)
-        if hit is None:
-            return False
-        left.pop(hit)
-    return True
+    return _pair_up(got, want, _same_row)
 
 
 def _column_could_match(got: list, want: list, ordered: bool) -> bool:

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import duckdb
 
-from siteproof.compiler import compile_plan
+from siteproof.compiler import PlanError, compile_plan
 from siteproof.plan import Query
 
 MAX_ROWS = 500
@@ -26,11 +26,11 @@ class Result:
         return asdict(self)
 
 
-def _plain(value):
+def _plain(value, exact: bool):
     if isinstance(value, Decimal):
         value = float(value)
     if isinstance(value, float):
-        return round(value, 4)
+        return value if exact else round(value, 4)
     return value if value is None or isinstance(value, (bool, int, str)) else str(value)
 
 
@@ -55,23 +55,28 @@ def _answer(columns: list[str], rows: list[list]) -> str:
 
 
 class Engine:
-    def __init__(self, database: str | Path):
+    """`exact` is for evaluation: no rounding, no evidence, and too many rows is an error instead of a shorter list."""
+
+    def __init__(self, database: str | Path, exact: bool = False, max_rows: int = MAX_ROWS):
         settings = {"enable_external_access": "false", "memory_limit": "512MB", "lock_configuration": "true"}
         self.con = duckdb.connect(str(database), read_only=True, config=settings)
+        self.exact, self.max_rows = exact, max_rows
 
-    def run(self, plan: Query, evidence: bool = True, max_rows: int = MAX_ROWS) -> Result:
+    def run(self, plan: Query) -> Result:
         compiled = compile_plan(plan)
         con = self.con.cursor()
         body, params = compiled.sql()
         sql = f"{body}\n{compiled.final}"
-        rows = [[_plain(v) for v in r] for r in con.execute(f"{sql} LIMIT {max_rows + 1}", params).fetchall()]
-        notes = []
-        if len(rows) > max_rows:
-            rows = rows[:max_rows]
-            notes.append(f"Only the first {max_rows} rows are shown.")
+        found = con.execute(f"{sql} LIMIT {self.max_rows + 1}", params).fetchall()
+        rows, notes = [[_plain(v, self.exact) for v in r] for r in found], []
+        if len(rows) > self.max_rows:
+            if self.exact:
+                raise PlanError(f"more than {self.max_rows} rows")
+            rows = rows[: self.max_rows]
+            notes.append(f"Only the first {self.max_rows} rows are shown.")
         columns = list(compiled.columns)
         result = Result(columns, rows, _answer(columns, rows), plan.reading, sql, notes=notes)
-        if evidence:
+        if not self.exact:
             self._trace(con, compiled, result)
         return result
 
@@ -87,6 +92,9 @@ class Engine:
                 ).fetchall()
                 if unknown:
                     paths = ", ".join(p for (p,) in unknown[:5])
+                    more = ", and others" if len(unknown) > 5 else ""
+                    one = len(unknown) == 1
+                    who = "1 page here was" if one else f"{len(unknown)} pages here were"
                     result.notes.append(
-                        f"{len(unknown)} pages with traffic were never crawled ({paths}), so nothing is known about their content."
+                        f"{who} never crawled ({paths}{more}), so {'its' if one else 'their'} content is unknown."
                     )

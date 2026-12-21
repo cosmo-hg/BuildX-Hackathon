@@ -283,7 +283,9 @@ def test_uncrawled_pages_are_not_counted_as_another_section(engine):
     assert {r[0] for r in rows} == {"home", "product", "category", "info"}
 
 
-def test_row_limit_is_a_setting(engine):
+def test_row_limit_is_a_setting(engine, shop):
     every_day = plan({**VIEWS, "by": ["path", "date"]})
     assert len(engine.run(every_day).rows) == 500 and "first 500" in engine.run(every_day).notes[-1]
-    assert len(engine.run(every_day, max_rows=2000).rows) > 1400
+    assert len(Engine(shop, exact=True, max_rows=2000).run(every_day).rows) > 1400
+    with pytest.raises(PlanError, match="more than 100 rows"):
+        Engine(shop, exact=True, max_rows=100).run(every_day)

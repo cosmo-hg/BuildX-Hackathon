@@ -34,6 +34,7 @@ extend-exclude = ["legacy"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
+ignore = ["E501"]  # the formatter wraps code; what is left is prompts and SQL
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
