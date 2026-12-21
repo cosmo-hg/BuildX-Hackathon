@@ -89,7 +89,8 @@ def check(tree: dict) -> list[str]:
                 raise Refused(f"'{part}' is not allowed")
         if kind == "BASE_TABLE":
             name = item["table_name"].lower()
-            if item["schema_name"] or item["catalog_name"] or name not in TABLES | named:
+            plain = item["qualified_name"]["path"] == [item["table_name"]]
+            if not plain or item["schema_name"] or item["catalog_name"] or name not in TABLES | named:
                 raise Refused(f"there is no table '{item['table_name']}'. Tables: {', '.join(sorted(TABLES))}")
             if name in TABLES:
                 used.add(name)
@@ -113,7 +114,7 @@ def _check_function(item: dict) -> None:
         _refuse_clock(name)
     if name not in FUNCTIONS:
         raise Refused(f"the function '{name}' is not allowed")
-    if item.get("schema") or item.get("catalog"):
+    if item.get("schema") or item.get("catalog") or item["qualified_name"]["path"] != [item["function_name"]]:
         raise Refused(f"write '{name}' without a schema name")
 
 

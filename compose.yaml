@@ -12,10 +12,11 @@ services:
     mem_limit: 2g
     pids_limit: 64
     volumes: ["link:/run/siteproof"]
+    healthcheck: {test: ["CMD", "test", "-S", "/run/siteproof/worker.sock"], interval: 2s, retries: 15}
     restart: unless-stopped
   web:
     image: siteproof
-    depends_on: [worker]
+    depends_on: {worker: {condition: service_healthy}}
     ports: ["8080:8080"]
     env_file: [{path: .env, required: false}]
     environment:

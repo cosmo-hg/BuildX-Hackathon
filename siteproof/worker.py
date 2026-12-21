@@ -59,6 +59,8 @@ def run(
         rows = cursor.fetchmany(max_rows + 1)
         if len(rows) > max_rows:
             raise Refused(f"the result has more than {max_rows} rows. Ask for fewer")
+        if any(isinstance(v, (list, dict, tuple)) for row in rows for v in row):
+            raise Refused("every cell must hold one plain value, not a list or a whole row")
         out = {"columns": [d[0] for d in cursor.description], "rows": rows, "tables": tables}
         if steps:
             out["steps"] = []

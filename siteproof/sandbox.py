@@ -5,6 +5,7 @@ WorkerClient On Linux, workers live in their own container with no network and n
 """
 
 import json
+import logging
 import os
 import platform
 import shutil
@@ -16,6 +17,7 @@ from typing import Protocol
 
 PACKAGE = Path(__file__).parent.resolve()
 TIMEOUT = 15.0
+log = logging.getLogger("siteproof")
 
 
 class IsolationUnavailable(RuntimeError):
@@ -76,6 +78,22 @@ class MacSandbox:
             raise IsolationUnavailable("this needs macOS sandbox-exec")
         self.database = Path(database).resolve()
         self.flags = () if checked else ("--unchecked",)
+        self._prove()
+
+    def _prove(self) -> None:
+        """Start one sealed process: Python must run, and the network must not."""
+        code = (
+            "import socket\ntry: socket.create_connection(('127.0.0.1', 9), 1)\nexcept PermissionError: print('sealed')"
+        )
+        command = ["sandbox-exec", "-p", mac_profile(self.database), sys.executable, "-I", "-c", code]
+        done = subprocess.run(command, capture_output=True, text=True, timeout=TIMEOUT, cwd="/", env={}, check=False)
+        if done.stdout != "sealed\n":
+            hint = (
+                " Homebrew's Python can't start inside it. Use uv's own: uv python install 3.12"
+                if "Homebrew" in done.stderr or "homebrew" in done.stderr
+                else ""
+            )
+            raise IsolationUnavailable(f"the macOS seal didn't hold or didn't start.{hint}")
 
     @staticmethod
     def available() -> bool:
@@ -117,5 +135,6 @@ def find_runner(database: str | Path) -> Runner | None:
         if address:
             return WorkerClient(address)
         return MacSandbox(database) if MacSandbox.available() else None
-    except IsolationUnavailable:
+    except IsolationUnavailable as error:
+        log.warning("no verified wall: %s", error)
         return None

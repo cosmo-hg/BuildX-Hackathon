@@ -76,13 +76,19 @@ def create_app(model: Model | None = None, database: Path | None = None, runner:
         # Only for the recorded examples, whose SQL ships with the app. Live SQL goes to the sealed runner.
         app.state.examples = worker.connect(str(database))
         app.state.uncrawled = never_crawled(lambda sql: worker.run(app.state.examples, sql))
-        app.state.runner = runner or find_runner(database)
-        if model and app.state.runner is None:
-            log.warning("live questions are off: there is no verified wall around AI-written SQL on this machine")
+        app.state.runner = runner
+        if model and get_runner() is None:
+            log.warning("live questions are off until AI-written SQL can run sealed")
         yield
         app.state.examples.close()
 
     app = FastAPI(title="SiteProof", lifespan=lifespan, docs_url=None, redoc_url=None)
+
+    def get_runner() -> Runner | None:
+        """Looks again when there is none yet, because the worker container may start after this one."""
+        if app.state.runner is None:
+            app.state.runner = find_runner(database)
+        return app.state.runner
 
     @app.middleware("http")
     async def secure(request: Request, call_next):
@@ -93,7 +99,7 @@ def create_app(model: Model | None = None, database: Path | None = None, runner:
     @app.get("/api/about")
     def about():
         return {
-            "live": model is not None and app.state.runner is not None,
+            "live": model is not None and get_runner() is not None,
             "model": model.name if model else None,
             "first_day": str(catalog.FIRST_DAY),
             "last_day": str(catalog.LAST_DAY),
@@ -118,7 +124,7 @@ def create_app(model: Model | None = None, database: Path | None = None, runner:
 
     @app.post("/api/ask")
     def ask(body: Question, request: Request):
-        if model is None or app.state.runner is None:
+        if model is None or get_runner() is None:
             raise HTTPException(503, "Live questions are off here, so only the recorded examples work.")
         refusal = limits.take(request.client.host if request.client else "unknown")
         if refusal:

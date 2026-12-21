@@ -4,9 +4,11 @@ import subprocess
 import sys
 from pathlib import Path
 
+import duckdb
 import pytest
 
-from siteproof import worker
+from siteproof import sandbox, worker
+from siteproof.check import FUNCTIONS
 from siteproof.sandbox import IsolationUnavailable, MacSandbox, WorkerClient, find_runner, mac_profile
 
 mac_only = pytest.mark.skipif(not MacSandbox.available(), reason="needs macOS sandbox-exec")
@@ -40,6 +42,12 @@ UNSAFE = [
     "ATTACH '/tmp/x.duckdb'",
     "PRAGMA version",
     "SELECT [1, 2]",
+    "SELECT pages FROM pages",
+    "SELECT * FROM system.main.pages",
+    "SELECT COLUMNS(c -> getenv('HOME') IS NULL) FROM pages",
+    "SELECT * FROM (SHOW TABLES)",
+    "SELECT * FROM (VALUES (getenv('HOME'))) AS v(x)",
+    "SELECT path FROM pages LIMIT (SELECT LENGTH(getenv('HOME')))",
     "SELECT repeat('x', 1000000000)",
     "",
 ]
@@ -143,3 +151,21 @@ def test_a_worker_that_is_not_sealed_is_rejected(monkeypatch):
     monkeypatch.setattr(WorkerClient, "_send", lambda self, request: {"problems": ["a network is attached"]})
     with pytest.raises(IsolationUnavailable, match="network"):
         WorkerClient("anywhere")
+
+
+def test_every_function_outside_the_list_is_refused(locked):
+    """Ask DuckDB for all its functions, so a new version can't add a dangerous one unnoticed."""
+    con = duckdb.connect()
+    names = {n for (n,) in con.execute("SELECT DISTINCT function_name FROM duckdb_functions()").fetchall()}
+    names = {n for n in names if n.isidentifier()} - FUNCTIONS
+    assert len(names) > 300
+    for name in names:
+        for sql in (f'SELECT "{name}"(1)', f'SELECT * FROM "{name}"(1)'):
+            assert "allowed" in worker.run(locked, sql)["error"] or "clock" in worker.run(locked, sql)["error"], sql
+
+
+@mac_only
+def test_a_seal_that_does_not_hold_is_rejected(monkeypatch, shop):
+    monkeypatch.setattr(sandbox, "mac_profile", lambda database: "(version 1)(allow default)")
+    with pytest.raises(IsolationUnavailable):
+        MacSandbox(shop)

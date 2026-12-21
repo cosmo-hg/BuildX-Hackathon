@@ -26,7 +26,7 @@ def problems() -> list[str]:
         found.append("a network is attached")
     if os.getuid() == 0:
         found.append("running as root")
-    if any(SECRET.search(name) for name in os.environ):
+    if any(SECRET.search(name) for name in os.environ if name != "GPG_KEY"):  # a public fingerprint in Python's image
         found.append("a secret is in the environment")
     try:
         Path("/app/.write-test").touch()

@@ -23,12 +23,13 @@ def main() -> None:
     args = parser.parse_args()
     database = Path(os.getenv("SITEPROOF_DB", "data/shop.duckdb"))
 
+    logging.basicConfig(level=logging.WARNING)
     if args.command == "serve":
         import uvicorn
 
         from siteproof.web import create_app
 
-        logging.basicConfig(level=logging.INFO)
+        logging.getLogger("siteproof").setLevel(logging.INFO)
         uvicorn.run(create_app(), host=args.host, port=args.port)
     elif args.command == "mcp":
         from siteproof.agent import server
