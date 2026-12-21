@@ -1,0 +1,182 @@
+{
+ "scores": {
+  "gpt-6-luna | plan | 1 attempt": {
+   "questions": 60,
+   "overall": 80.0,
+   "answerable": 77.1,
+   "among_attempted": 88.1,
+   "coverage": 87.5,
+   "clarified": 75.0,
+   "refused": 100.0,
+   "confidently_wrong": 10.0,
+   "pairs_both_right": "4/5",
+   "seconds": 5.4,
+   "output_tokens": 114,
+   "overall_95": [
+    69.6,
+    89.8
+   ]
+  },
+  "gpt-6-luna | plan | with repairs": {
+   "questions": 60,
+   "overall": 85.0,
+   "answerable": 83.3,
+   "among_attempted": 87.0,
+   "coverage": 95.8,
+   "clarified": 75.0,
+   "refused": 100.0,
+   "confidently_wrong": 11.7,
+   "pairs_both_right": "4/5",
+   "seconds": 6.0,
+   "output_tokens": 135,
+   "overall_95": [
+    75.4,
+    93.4
+   ]
+  },
+  "gpt-6-luna | plan_contrast | 1 attempt": {
+   "questions": 60,
+   "overall": 78.3,
+   "answerable": 72.9,
+   "among_attempted": 85.4,
+   "coverage": 85.4,
+   "clarified": 100.0,
+   "refused": 100.0,
+   "confidently_wrong": 10.0,
+   "pairs_both_right": "5/5",
+   "seconds": 5.2,
+   "output_tokens": 106,
+   "overall_95": [
+    67.2,
+    88.5
+   ]
+  },
+  "gpt-6-luna | plan_contrast | with repairs": {
+   "questions": 60,
+   "overall": 83.3,
+   "answerable": 79.2,
+   "among_attempted": 82.6,
+   "coverage": 95.8,
+   "clarified": 100.0,
+   "refused": 100.0,
+   "confidently_wrong": 13.3,
+   "pairs_both_right": "5/5",
+   "seconds": 5.9,
+   "output_tokens": 122,
+   "overall_95": [
+    73.2,
+    92.1
+   ]
+  },
+  "gpt-6-luna | sql | 1 attempt": {
+   "questions": 60,
+   "overall": 98.3,
+   "answerable": 97.9,
+   "among_attempted": 100.0,
+   "coverage": 97.9,
+   "clarified": 100.0,
+   "refused": 100.0,
+   "confidently_wrong": 0.0,
+   "pairs_both_right": "5/5",
+   "seconds": 4.9,
+   "output_tokens": 90,
+   "overall_95": [
+    94.7,
+    100.0
+   ]
+  },
+  "gpt-6-luna | sql | with repairs": {
+   "questions": 60,
+   "overall": 98.3,
+   "answerable": 97.9,
+   "among_attempted": 100.0,
+   "coverage": 97.9,
+   "clarified": 100.0,
+   "refused": 100.0,
+   "confidently_wrong": 0.0,
+   "pairs_both_right": "5/5",
+   "seconds": 4.9,
+   "output_tokens": 90,
+   "overall_95": [
+    94.7,
+    100.0
+   ]
+  },
+  "gpt-6-luna | sql_contrast | 1 attempt": {
+   "questions": 60,
+   "overall": 95.0,
+   "answerable": 95.8,
+   "among_attempted": 100.0,
+   "coverage": 95.8,
+   "clarified": 75.0,
+   "refused": 100.0,
+   "confidently_wrong": 0.0,
+   "pairs_both_right": "5/5",
+   "seconds": 5.0,
+   "output_tokens": 91,
+   "overall_95": [
+    88.5,
+    100.0
+   ]
+  },
+  "gpt-6-luna | sql_contrast | with repairs": {
+   "questions": 60,
+   "overall": 96.7,
+   "answerable": 97.9,
+   "among_attempted": 100.0,
+   "coverage": 97.9,
+   "clarified": 75.0,
+   "refused": 100.0,
+   "confidently_wrong": 0.0,
+   "pairs_both_right": "5/5",
+   "seconds": 5.1,
+   "output_tokens": 93,
+   "overall_95": [
+    91.4,
+    100.0
+   ]
+  }
+ },
+ "comparisons": {
+  "gpt-6-luna: plan minus sql": {
+   "questions": 60,
+   "only_plan_right": 0,
+   "only_sql_right": 8,
+   "difference_points": -13.3,
+   "difference_95": [
+    -22.0,
+    -5.1
+   ]
+  },
+  "gpt-6-luna: plan_contrast minus sql_contrast": {
+   "questions": 60,
+   "only_plan_contrast_right": 1,
+   "only_sql_contrast_right": 9,
+   "difference_points": -13.3,
+   "difference_95": [
+    -23.7,
+    -3.4
+   ]
+  },
+  "gpt-6-luna: plan_contrast minus plan": {
+   "questions": 60,
+   "only_plan_contrast_right": 2,
+   "only_plan_right": 3,
+   "difference_points": -1.7,
+   "difference_95": [
+    -8.9,
+    5.2
+   ]
+  },
+  "gpt-6-luna: sql_contrast minus sql": {
+   "questions": 60,
+   "only_sql_contrast_right": 0,
+   "only_sql_right": 1,
+   "difference_points": -1.7,
+   "difference_95": [
+    -5.3,
+    0.0
+   ]
+  }
+ }
+}
