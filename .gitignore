@@ -3,5 +3,10 @@ __pycache__/
 *.pyc
 .env
 .DS_Store
-server.log
-credentials.json.real
+*.duckdb
+*.duckdb.wal
+.pytest_cache/
+.ruff_cache/
+credentials.json
+evals/cache/
+dist/
