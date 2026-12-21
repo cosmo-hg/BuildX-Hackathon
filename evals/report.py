@@ -9,7 +9,6 @@ import random
 from collections import defaultdict
 from pathlib import Path
 
-
 PAIRS = [("plan", "sql"), ("plan_contrast", "sql_contrast"), ("plan_contrast", "plan"), ("sql_contrast", "sql")]
 
 
@@ -20,6 +19,16 @@ def final(row: dict, attempts: int) -> dict:
 
 def rate(hits: int, total: int) -> float | None:
     return round(100 * hits / total, 1) if total else None
+
+
+def load(results: Path) -> list[dict]:
+    """Refuse incomplete runs, because missing rows would quietly raise or lower a score."""
+    rows = [json.loads(line) for line in results.read_text().splitlines()]
+    expected = json.loads(results.with_suffix(".manifest.json").read_text())
+    want = sorted((i, a) for i in expected["question_ids"] for a in expected["approaches"])
+    if sorted((r["id"], r["approach"]) for r in rows) != want:
+        raise SystemExit(f"{results} is incomplete or has duplicates: {len(rows)} rows, expected {len(want)}")
+    return rows
 
 
 def measure(rows: list[dict], attempts: int) -> dict:
@@ -104,7 +113,7 @@ def main() -> None:
     parser.add_argument("--failures", action="store_true")
     parser.add_argument("--save", type=Path)
     args = parser.parse_args()
-    rows = [json.loads(line) for line in args.results.read_text().splitlines()]
+    rows = load(args.results)
     report = {"scores": summarise(rows), "comparisons": {}}
     for model in sorted({r["model"] for r in rows}):
         approaches = {r["approach"] for r in rows if r["model"] == model}

@@ -2,6 +2,7 @@
 
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -54,8 +55,10 @@ def test_endless_query_is_stopped(shop):
     [
         ("network", "import socket; socket.create_connection(('1.1.1.1', 53), 3)"),
         ("write", "open('/private/tmp/siteproof-leak', 'w').write('x')"),
-        ("read home", "import os, pwd; os.listdir(pwd.getpwuid(os.getuid()).pw_dir)"),
-        ("read repo", f"open({str(sandbox.Path(__file__).resolve())!r}).read()"),
+        ("read home", f"import os; os.listdir({str(Path.home())!r})"),
+        ("read repo", f"open({str(Path(__file__).resolve())!r}).read()"),
+        ("read shared folder", "import os; os.listdir('/Applications')"),
+        ("read settings", "open('/etc/hosts').read()"),
         ("run program", "import subprocess; subprocess.run(['/bin/echo', 'hi'], check=True)"),
     ],
 )
@@ -68,3 +71,8 @@ def test_walls_hold_even_for_python(shop, name, code):
 
 def test_box_itself_runs_python(shop):
     assert in_box(shop, "print('ok')").stdout == "ok\n"
+
+
+def test_huge_results_are_refused(shop):
+    assert "error" in sandbox.run(shop, "SELECT repeat('x', 50000000)")
+    assert "error" in sandbox.run(shop, "SELECT * FROM range(5000)")

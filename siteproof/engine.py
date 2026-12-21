@@ -56,21 +56,19 @@ def _answer(columns: list[str], rows: list[list]) -> str:
 
 class Engine:
     def __init__(self, database: str | Path):
-        self.con = duckdb.connect(
-            str(database), read_only=True, config={"enable_external_access": "false", "memory_limit": "512MB"}
-        )
-        self.con.execute("SET lock_configuration = true")
+        settings = {"enable_external_access": "false", "memory_limit": "512MB", "lock_configuration": "true"}
+        self.con = duckdb.connect(str(database), read_only=True, config=settings)
 
-    def run(self, plan: Query, evidence: bool = True) -> Result:
+    def run(self, plan: Query, evidence: bool = True, max_rows: int = MAX_ROWS) -> Result:
         compiled = compile_plan(plan)
         con = self.con.cursor()
         body, params = compiled.sql()
         sql = f"{body}\n{compiled.final}"
-        rows = [[_plain(v) for v in r] for r in con.execute(f"{sql} LIMIT {MAX_ROWS + 1}", params).fetchall()]
+        rows = [[_plain(v) for v in r] for r in con.execute(f"{sql} LIMIT {max_rows + 1}", params).fetchall()]
         notes = []
-        if len(rows) > MAX_ROWS:
-            rows = rows[:MAX_ROWS]
-            notes.append(f"Only the first {MAX_ROWS} rows are shown.")
+        if len(rows) > max_rows:
+            rows = rows[:max_rows]
+            notes.append(f"Only the first {max_rows} rows are shown.")
         columns = list(compiled.columns)
         result = Result(columns, rows, _answer(columns, rows), plan.reading, sql, notes=notes)
         if evidence:

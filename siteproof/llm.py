@@ -15,6 +15,10 @@ class ModelError(RuntimeError):
     """The model could not be reached or gave nothing usable."""
 
 
+class ModelTimeout(ModelError):
+    """The model took too long. In evaluation this counts as a wrong answer, unlike a dropped connection."""
+
+
 @dataclass
 class Reply:
     text: str
@@ -65,7 +69,7 @@ def _run(command: list[str], prompt: str, timeout: float) -> tuple[str, float]:
                 command, input=prompt, capture_output=True, text=True, timeout=timeout, cwd=empty, check=False
             )
         except subprocess.TimeoutExpired as error:
-            raise ModelError(f"{command[0]} timed out") from error
+            raise ModelTimeout(f"{command[0]} timed out") from error
     if done.returncode != 0:
         raise ModelError(f"{command[0]} failed: {(done.stderr or done.stdout).strip()[-300:]}")
     return done.stdout, time.monotonic() - began

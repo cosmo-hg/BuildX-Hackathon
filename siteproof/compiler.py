@@ -27,6 +27,8 @@ from siteproof.plan import (
     Show,
 )
 
+RESERVED = {"crawled", "path"}
+
 
 class PlanError(ValueError):
     """The plan asks for something that is impossible or unsafe to compute."""
@@ -38,6 +40,7 @@ class Column:
     addable: bool = True  # False for distinct users and ratios, which must never be summed
     page_fact: bool = False  # unknown, not missing, when the page was never crawled
     values_from: str | None = None
+    null_is_unknown: bool = False  # after grouping, NULL stands for pages never crawled
 
 
 @dataclass
@@ -52,6 +55,8 @@ class Compiled:
     stages: list[Stage] = field(default_factory=list)
     columns: dict[str, Column] = field(default_factory=dict)
     keys: list[str] = field(default_factory=list)
+    all_crawled: bool = False  # every row is known to be a crawled page
+    done: bool = False  # "show" has run. It hides columns that later checks rely on, so nothing may follow
     ordered: bool = False
     final: str = ""
 
@@ -83,7 +88,7 @@ def _need(columns: dict[str, Column], name: str) -> Column:
 
 
 def _add(columns: dict[str, Column], name: str, column: Column) -> None:
-    if name in columns or name == "_order":
+    if name in columns:
         raise PlanError(f"a field named '{name}' already exists. Choose another name")
     columns[name] = column
 
@@ -114,6 +119,8 @@ def _condition(columns: dict[str, Column], c: Condition) -> tuple[str, list]:
     mark = "CAST(? AS DATE)" if column.type == "date" else "?"
     if c.test == "in":
         return f"({name} IN ({', '.join([mark] * len(values))}))", values
+    if c.test == "!=" and column.null_is_unknown:
+        return f"({name} <> {mark})", values
     if c.test == "!=":
         return f"({guard}{name} IS DISTINCT FROM {mark})", values
     return f"({name} {c.test} {mark})", values
@@ -240,6 +247,7 @@ def compile_plan(plan: Query) -> Compiled:
             for n, f in catalog.PAGE_FIELDS.items()
         }
         out.keys = ["path"]
+        out.all_crawled = True
         out.stages.append(Stage("Start with every crawled page", "SELECT * FROM pages", []))
     elif isinstance(start, FromSiteDaily):
         out.columns = {n: Column(f.type, addable=n != "users") for n, f in catalog.SITE_DAILY_FIELDS.items()}
@@ -268,8 +276,15 @@ def compile_plan(plan: Query) -> Compiled:
 def _apply(out: Compiled, step) -> None:
     before = f"s{len(out.stages) - 1}"
     columns = out.columns
+    if out.done:
+        raise PlanError("'show' must be the last step")
+    if getattr(step, "name", None) in RESERVED or any(m.name in RESERVED for m in getattr(step, "measures", [])):
+        raise PlanError(f"these names are reserved: {', '.join(sorted(RESERVED))}")
 
     if isinstance(step, Filter):
+        out.all_crawled |= any(
+            isinstance(w, Condition) and (w.field, w.test, w.value) == ("crawled", "=", True) for w in step.where
+        )
         sql, params = _where(columns, step.where)
         out.stages.append(
             Stage(f"Keep only rows where {_say_where(step.where)}", f"SELECT * FROM {before} WHERE {sql}", params)
@@ -336,6 +351,12 @@ def _apply(out: Compiled, step) -> None:
         out.stages.append(Stage(f"Order by {by}{kept}", sql, params))
 
     elif isinstance(step, Aggregate):
+        unclear = {"title", "description"} & set(step.by)
+        if unclear and not out.all_crawled and "crawled" not in step.by:
+            raise PlanError(
+                f"grouping by {', '.join(sorted(unclear))} would mix pages that lack it with pages never crawled. "
+                "First filter to crawled = true, or use 'flag'"
+            )
         new: dict[str, Column] = {}
         select, params = [], []
         for name in step.by:
@@ -360,7 +381,7 @@ def _apply(out: Compiled, step) -> None:
             )
         )
         if "crawled" in columns and "crawled" not in new:
-            new = {n: replace(c, page_fact=False) for n, c in new.items()}
+            new = {n: replace(c, page_fact=False, null_is_unknown=c.page_fact) for n, c in new.items()}
         out.columns, out.keys, out.ordered = new, list(step.by), False
 
     elif isinstance(step, Calculate):
@@ -424,7 +445,7 @@ def _apply(out: Compiled, step) -> None:
             extra, out.ordered = f", ROW_NUMBER() OVER (ORDER BY {order}) AS _order", True
         else:
             extra = ", _order" if out.ordered else ""
-        out.columns, out.keys = kept, [k for k in out.keys if k in kept]
+        out.columns, out.keys, out.done = kept, [k for k in out.keys if k in kept], True
         out.stages.append(
             Stage(
                 f"Show {', '.join(step.columns)}", f"SELECT {', '.join(map(q, step.columns))}{extra} FROM {before}", []

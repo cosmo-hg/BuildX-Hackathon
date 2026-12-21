@@ -51,7 +51,7 @@ def read_json(text: str) -> dict:
     return data
 
 
-def _explain(error: ValidationError) -> str:
+def explain(error: ValidationError) -> str:
     lines = []
     for item in error.errors()[:6]:
         place = ".".join(str(p) for p in item["loc"] if p not in ("plan", "query")) or "top level"
@@ -90,7 +90,7 @@ class Planner:
                 return Attempt(None, "unsupported", plan.reason)
             return Attempt(None, "query", plan.reading, result=self.engine.run(plan))
         except ValidationError as error:
-            raise Unusable(_explain(error)) from None
+            raise Unusable(explain(error)) from None
         except (PlanError, duckdb.Error) as error:
             raise Unusable(str(error)) from None
 

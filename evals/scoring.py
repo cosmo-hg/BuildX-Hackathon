@@ -1,4 +1,4 @@
-"""Scoring rules from FORMAT.md. Written and tested before any model was scored."""
+"""Scoring rules from FORMAT.md. Written and tested before the locked set was run."""
 
 import re
 from collections import Counter
@@ -13,11 +13,17 @@ def tidy(value):
     return value
 
 
+def is_number(value) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
 def same(a, b) -> bool:
     """b is the reference."""
     a, b = tidy(a), tidy(b)
-    if a is None or b is None or isinstance(a, bool) or isinstance(b, bool) or isinstance(a, str) or isinstance(b, str):
-        return a == b and isinstance(a, bool) == isinstance(b, bool)
+    if not (is_number(a) and is_number(b)):
+        return type(a) is type(b) and a == b
+    if isinstance(b, int):  # a count or a sum of counts. Only float noise is forgiven
+        return abs(a - b) < 1e-6
     return abs(a - b) <= max(0.051, 0.0005 * abs(b))
 
 
@@ -42,26 +48,22 @@ def _rows_match(got, want, ordered: bool) -> bool:
 def _column_could_match(got: list, want: list, ordered: bool) -> bool:
     if ordered:
         return all(map(same, got, want))
-    text = [
-        Counter(v for v in map(tidy, side) if not isinstance(v, (int, float)) or isinstance(v, bool))
-        for side in (got, want)
-    ]
+    text = [Counter(v for v in map(tidy, side) if not is_number(v)) for side in (got, want)]
     if text[0] != text[1]:
         return False
-    numbers = [
-        sorted(v for v in side if isinstance(v, (int, float)) and not isinstance(v, bool)) for side in (got, want)
-    ]
-    return all(map(same, *numbers))
+    return all(map(same, *(sorted(v for v in side if is_number(v)) for side in (got, want))))
 
 
 def tables_match(got: dict, want: dict, ordered: bool) -> bool:
     """got and want are {"columns": [...], "rows": [...]}. Extra columns in got are allowed."""
     g, w = got["rows"], want["rows"]
-    if len(g) != len(w):
+    if len(g) != len(w) or any(isinstance(v, (list, dict)) for row in g for v in row):
         return False
     if not w:
         return True
     width = len(want["columns"])
+    # One row of figures ("X first, then Y") only means something in the stated order.
+    in_order = len(w) == 1
     choices = [
         [c for c in range(len(got["columns"])) if _column_could_match([r[c] for r in g], [r[k] for r in w], ordered)]
         for k in range(width)
@@ -70,6 +72,7 @@ def tables_match(got: dict, want: dict, ordered: bool) -> bool:
     def search(k: int, used: list[int]) -> bool:
         if k == width:
             return _rows_match([[r[c] for c in used] for r in g], w, ordered)
-        return any(search(k + 1, [*used, c]) for c in choices[k] if c not in used)
+        allowed = (c for c in choices[k] if c not in used and not (in_order and used and c < used[-1]))
+        return any(search(k + 1, [*used, c]) for c in allowed)
 
     return search(0, [])

@@ -10,21 +10,26 @@ import argparse
 import hashlib
 import json
 import random
+import subprocess
 import tempfile
 import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict
 from pathlib import Path
 
+from pydantic import ValidationError
+
 from evals.scoring import tables_match
 from siteproof import prompts, sandbox
 from siteproof.data import build
 from siteproof.engine import Engine
-from siteproof.llm import ClaudeModel, CodexModel, ModelError, Reply
+from siteproof.llm import ClaudeModel, CodexModel, ModelError, ModelTimeout, Reply
 from siteproof.plan import parse
-from siteproof.planner import MAX_REPAIRS, Attempt, Planner, Unusable, ask, read_json
+from siteproof.planner import MAX_REPAIRS, Attempt, Outcome, Planner, Unusable, ask, explain, read_json
 
 CACHE = Path(__file__).parent / "cache"
+MAX_ROWS = 2000  # the same as sandbox_worker.py, so neither approach has a tighter limit
+CODE = Path(__file__).parent.parent
 VARIANTS = {
     "plan": prompts.PLAN,
     "sql": prompts.SQL,
@@ -52,6 +57,8 @@ class Cached:
             return Reply(**json.loads(file.read_text()))
         try:
             reply = self.model.complete(instructions, conversation)
+        except ModelTimeout:
+            raise
         except ModelError:
             reply = self.model.complete(instructions, conversation)  # one retry for a dropped connection
         CACHE.mkdir(exist_ok=True)
@@ -62,16 +69,18 @@ class Cached:
 def use_sql(database: Path, text: str) -> Attempt:
     data = read_json(text)
     kind = data.get("kind")
-    if kind == "clarify":
-        return Attempt(None, kind, str(data.get("question")))
-    if kind == "unsupported":
-        return Attempt(None, kind, str(data.get("reason")))
-    if kind != "query" or not isinstance(data.get("sql"), str):
-        raise Unusable('expected "kind" to be query, clarify or unsupported, and a query to have "sql"')
+    if kind in ("clarify", "unsupported"):  # held to exactly the same format as the plan approach
+        try:
+            declined = parse(data)
+        except ValidationError as error:
+            raise Unusable(explain(error)) from None
+        return Attempt(None, kind, declined.question if kind == "clarify" else declined.reason)
+    if kind != "query" or set(data) != {"kind", "reading", "sql"} or not all(isinstance(v, str) for v in data.values()):
+        raise Unusable('expected "kind", "reading" and "sql" for a query, or a "clarify" or "unsupported" reply')
     table = sandbox.run(database, data["sql"])
     if "error" in table:
         raise Unusable(table["error"])
-    return Attempt(None, kind, str(data.get("reading")), result=table)
+    return Attempt(None, kind, data["reading"], result=table)
 
 
 class Shops:
@@ -103,7 +112,9 @@ def is_correct(question: dict, approach: str, attempt: Attempt, shops: Shops) ->
             if "error" in got:
                 return False
         else:
-            result = shops.engines[n].run(parse(data), evidence=False)
+            result = shops.engines[n].run(parse(data), evidence=False, max_rows=MAX_ROWS)
+            if result.notes:  # cut short
+                return False
             got = {"columns": result.columns, "rows": result.rows}
         if not tables_match(got, shops.reference(n, question), question["ordered"]):
             return False
@@ -111,12 +122,15 @@ def is_correct(question: dict, approach: str, attempt: Attempt, shops: Shops) ->
 
 
 def run_one(question: dict, approach: str, model, shops: Shops) -> dict:
-    if approach.startswith("sql"):
-        outcome = ask(
-            model, question["question"], VARIANTS[approach], lambda t: use_sql(shops.files[0], t), MAX_REPAIRS
-        )
-    else:
-        outcome = Planner(model, shops.engines[0], VARIANTS[approach]).ask(question["question"])
+    try:
+        if approach.startswith("sql"):
+            outcome = ask(
+                model, question["question"], VARIANTS[approach], lambda t: use_sql(shops.files[0], t), MAX_REPAIRS
+            )
+        else:
+            outcome = Planner(model, shops.engines[0], VARIANTS[approach]).ask(question["question"])
+    except ModelTimeout as error:
+        outcome = Outcome([Attempt(Reply("", getattr(model.model, "timeout", 0)), error=str(error))])
     row = {k: question[k] for k in ("id", "family", "category", "label", "pair")}
     row |= {"approach": approach, "model": model.name, "attempts": []}
     for attempt in outcome.attempts:
@@ -145,13 +159,34 @@ def sample(questions: list[dict], size: int, seed: int = 2026) -> list[dict]:
     return sorted(chosen, key=lambda q: q["id"])
 
 
+def digest(*parts: bytes) -> str:
+    return hashlib.sha256(b"\0".join(parts)).hexdigest()[:16]
+
+
+def describe_run(args, questions: list[dict], model) -> dict:
+    """Everything that could change a score. A run can only be resumed if all of it is identical."""
+    code = sorted([*(CODE / "siteproof").glob("*.py"), CODE / "evals" / "scoring.py", CODE / "evals" / "run.py"])
+    skip = {"web.py", "agent.py", "cli.py"}
+    return {
+        "questions_file": digest(args.questions.read_bytes()),
+        "question_ids": [q["id"] for q in questions],
+        "approaches": args.approaches.split(","),
+        "seeds": args.seeds,
+        "model": args.model,
+        "effort": model.setting,
+        "prompts": {k: digest(VARIANTS[k].encode()) for k in args.approaches.split(",")},
+        "code": digest(*(f.read_bytes() for f in code if f.name not in skip)),
+        "tool": subprocess.run([args.model.split(":")[0], "--version"], capture_output=True, text=True).stdout.strip(),
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--questions", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--model", default="codex:gpt-6-luna")
     parser.add_argument("--approaches", default="plan,sql")
-    parser.add_argument("--seeds", default="7,8,9")
+    parser.add_argument("--seeds", required=True, help="7,8,9 for practice questions, 101,102,103 for the locked set")
     parser.add_argument("--sample", type=int)
     parser.add_argument("--ids", type=Path, help="file with one question id per line")
     parser.add_argument("--workers", type=int, default=3)
@@ -165,6 +200,11 @@ def main() -> None:
         questions = [q for q in questions if q["id"] in wanted]
     model = Cached(make_model(args.model))
     args.out.parent.mkdir(parents=True, exist_ok=True)
+    manifest, described = args.out.with_suffix(".manifest.json"), describe_run(args, questions, model)
+    if args.out.exists():
+        if not manifest.exists() or json.loads(manifest.read_text()) != described:
+            raise SystemExit("This results file came from a different setup. Use a new --out file.")
+    manifest.write_text(json.dumps(described, indent=1) + "\n")
     done = set()
     if args.out.exists():
         done = {(r["id"], r["approach"], r["model"]) for r in map(json.loads, args.out.read_text().splitlines())}

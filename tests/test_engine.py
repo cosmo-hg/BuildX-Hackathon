@@ -225,13 +225,20 @@ def test_adding_page_facts_keeps_totals(engine):
         (PAGES, [{"op": "filter", "where": [where("bounce_rate", ">", 5)]}], "no field 'bounce_rate'"),
         (PAGES, [{"op": "filter", "where": [where("section", "=", "news")]}], "not a known section"),
         (PAGES, [{"op": "filter", "where": [where("title", ">", 5)]}], "text field"),
-        (VIEWS, [show("path"), BUSIEST], "no field 'views'"),
+        (VIEWS, [show("path"), BUSIEST], "must be the last step"),
         ({**VIEWS, "by": ["channel"]}, [FACTS], "need a 'path'"),
         (
             {**VIEWS, "by": ["path", "channel"]},
             [{"op": "add_traffic", "period": JUNE, "metrics": ["sessions"]}],
             "one row per path",
         ),
+        (VIEWS, [FACTS, show("path", "description"), NO_DESCRIPTION], "must be the last step"),
+        (
+            VIEWS,
+            [FACTS, {"op": "aggregate", "by": ["description"], "measures": [{"name": "n", "fn": "count"}]}],
+            "never crawled",
+        ),
+        (PAGES, [{"op": "calculate", "name": "crawled", "left": 0, "operator": "+", "right": 0}], "reserved"),
     ],
 )
 def test_impossible_plans_are_refused(start, steps, message):
@@ -268,3 +275,15 @@ def test_values_are_never_part_of_the_sql(engine):
 def test_app_database_cannot_read_files(shop):
     with pytest.raises(duckdb.Error):
         Engine(shop).con.execute("SELECT * FROM read_text('/etc/hosts')")
+
+
+def test_uncrawled_pages_are_not_counted_as_another_section(engine):
+    by_section = {"op": "aggregate", "by": ["section"], "measures": [{"name": "n", "fn": "count"}]}
+    rows = engine.run(plan(VIEWS, FACTS, by_section, {"op": "filter", "where": [where("section", "!=", "blog")]})).rows
+    assert {r[0] for r in rows} == {"home", "product", "category", "info"}
+
+
+def test_row_limit_is_a_setting(engine):
+    every_day = plan({**VIEWS, "by": ["path", "date"]})
+    assert len(engine.run(every_day).rows) == 500 and "first 500" in engine.run(every_day).notes[-1]
+    assert len(engine.run(every_day, max_rows=2000).rows) > 1400

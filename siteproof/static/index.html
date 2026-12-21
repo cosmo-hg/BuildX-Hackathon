@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SiteProof: website answers that show their working</title>
+<meta name="description" content="Ask a plain-English question about a website's traffic and page health, and see every step behind the number.">
+<link rel="icon" href="/static/icon.svg">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<main>
+  <header>
+    <p class="brand">SiteProof</p>
+    <h1>Ask about a website. Check the working.</h1>
+    <p class="lead">An AI turns your question into a plan. Ordinary code checks the plan and does the maths. You see every step.</p>
+  </header>
+
+  <form id="ask">
+    <label for="question">Your question</label>
+    <div class="row">
+      <input id="question" name="question" maxlength="300" minlength="3" required autocomplete="off">
+      <button type="submit">Ask</button>
+    </div>
+    <p id="mode" class="hint"></p>
+  </form>
+  <div id="examples" class="chips" aria-label="Example questions"></div>
+  <section id="answer" aria-live="polite" hidden></section>
+
+  <section id="twins">
+    <h2>Nearly the same words, different answers</h2>
+    <p>The first question ranks pages, then checks descriptions. The second checks descriptions, then ranks. Mixing them up gives a believable wrong answer.</p>
+    <div class="pair"></div>
+  </section>
+
+  <section id="scores" hidden>
+    <h2>How often is it right?</h2>
+    <p id="score-note"></p>
+    <div id="bars"></div>
+    <p id="score-more" class="hint"></p>
+  </section>
+
+  <footer>
+    <p>The shop, its pages and its visitors are made up. Data runs from <span id="dates"></span>.</p>
+  </footer>
+</main>
+<script src="/static/app.js" type="module"></script>
+</body>
+</html>
