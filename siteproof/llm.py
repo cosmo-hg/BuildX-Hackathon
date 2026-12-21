@@ -18,6 +18,8 @@ class ModelError(RuntimeError):
 class ModelTimeout(ModelError):
     """The model took too long. In evaluation this counts as a wrong answer, unlike a dropped connection."""
 
+    attempts: list = []  # what was tried before the timeout
+
 
 @dataclass
 class Reply:

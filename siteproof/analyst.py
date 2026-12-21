@@ -1,11 +1,12 @@
 """Question in, checked answer out. The model writes one query and never sees, or writes, a result."""
 
 import json
+import math
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from siteproof.llm import Model, Reply
+from siteproof.llm import Model, ModelTimeout, Reply
 from siteproof.prompts import FEEDBACK, SQL
 from siteproof.sandbox import Runner
 
@@ -64,7 +65,11 @@ def ask(model: Model, question: str, instructions: str, use: Callable[[str], Att
     outcome = Outcome()
     first = conversation = f"Question: {json.dumps(question)}"
     for _ in range(repairs + 1):
-        reply = model.complete(instructions, conversation)
+        try:
+            reply = model.complete(instructions, conversation)
+        except ModelTimeout as error:
+            error.attempts = outcome.attempts
+            raise
         try:
             attempt = use(reply.text)
             attempt.reply = reply
@@ -99,8 +104,11 @@ def _say(value) -> str:
         return "nothing"
     if isinstance(value, bool):
         return "yes" if value else "no"
+    if isinstance(value, float) and value:
+        digits = 1 if abs(value) >= 100 else 2 if abs(value) >= 1 else 2 - math.floor(math.log10(abs(value)))
+        return f"{value:,.{digits}f}"
     if isinstance(value, float):
-        return f"{value:,.1f}"
+        return "0"
     return f"{value:,}" if isinstance(value, int) else str(value)
 
 

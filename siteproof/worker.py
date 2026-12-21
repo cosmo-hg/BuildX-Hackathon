@@ -4,11 +4,13 @@ Run it through sandbox.py. On its own it has limits and checks, but no wall arou
 """
 
 import json
+import math
 import os
 import resource
 import sys
 import threading
 import time
+from decimal import Decimal
 
 import duckdb
 
@@ -63,12 +65,7 @@ def run(
             raise Refused("every cell must hold one plain value, not a list or a whole row")
         out = {"columns": [d[0] for d in cursor.description], "rows": rows, "tables": tables}
         if steps:
-            out["steps"] = []
-            for name, alone in previews(con, tree):
-                count = con.execute(f"SELECT COUNT(*) FROM ({alone}) AS step").fetchone()[0]
-                sample = con.execute(f"SELECT * FROM ({alone}) AS step LIMIT {PREVIEW_ROWS}")
-                columns = [d[0] for d in sample.description]
-                out["steps"].append({"name": name, "count": count, "columns": columns, "rows": sample.fetchall()})
+            out["steps"] = [_preview(con, name, alone) for name, alone in previews(con, tree)]
         return out
     except Refused as error:
         return {"error": str(error)}
@@ -76,8 +73,30 @@ def run(
         return {"error": f"{type(error).__name__}: {error}"[:600]}
 
 
+def _preview(con: duckdb.DuckDBPyConnection, name: str, sql: str) -> dict:
+    """Best effort. A step can fail on its own when the whole query is fine, and that must not spoil the answer."""
+    try:
+        count = con.execute(f"SELECT COUNT(*) FROM ({sql}) AS step").fetchone()[0]
+        sample = con.execute(f"SELECT * FROM ({sql}) AS step LIMIT {PREVIEW_ROWS}")
+        return {"name": name, "count": count, "columns": [d[0] for d in sample.description], "rows": sample.fetchall()}
+    except duckdb.Error:
+        return {"name": name, "count": None, "columns": [], "rows": []}
+
+
+def _plain(value):
+    """Decimals become numbers, dates become text, and "not a number" (0/0) becomes empty."""
+    if isinstance(value, Decimal):
+        value = float(value)
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    return value if value is None or isinstance(value, (bool, int, float, str)) else str(value)
+
+
 def as_json(result: dict) -> str:
-    text = json.dumps(result, default=lambda v: float(v) if type(v).__name__ == "Decimal" else str(v))
+    for table in [result, *result.get("steps", [])]:
+        if "rows" in table:
+            table["rows"] = [[_plain(v) for v in row] for row in table["rows"]]
+    text = json.dumps(result, allow_nan=False)
     return text if len(text) <= MAX_BYTES else json.dumps({"error": "the result is too large"})
 
 

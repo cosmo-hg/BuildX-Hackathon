@@ -1,6 +1,6 @@
 import pytest
 
-from evals.scoring import tables_match
+from evals.scoring import answers_match, tables_match
 from siteproof.analyst import Unusable, read_reply
 
 
@@ -86,3 +86,26 @@ def test_matching_agrees_with_trying_every_order():
         links = {(g, w) for g in range(size) for w in range(size) if rng.random() < 0.45}
         brute = any(all((g, w) in links for w, g in enumerate(p)) for p in itertools.permutations(range(size)))
         assert _pair_up(list(range(size)), list(range(size)), lambda g, w: (g, w) in links) is brute  # noqa: B023
+
+
+def test_guesses_cannot_be_mixed_between_shops():
+    guess = {"columns": ["a", "b"], "rows": [[0, 1]]}
+    assert not answers_match([guess] * 3, [t((0,)), t((1,)), t((0,))], False)
+    assert answers_match([guess] * 3, [t((1,))] * 3, False)
+
+
+def test_attempts_before_a_timeout_are_kept():
+    from siteproof.analyst import ask
+    from siteproof.llm import ModelTimeout, Reply
+
+    class Model:
+        name, replies = "m", [Reply("bad", 5, 0, 20)]
+
+        def complete(self, instructions, conversation):
+            if self.replies:
+                return self.replies.pop(0)
+            raise ModelTimeout("slow")
+
+    with pytest.raises(ModelTimeout) as caught:
+        ask(Model(), "q", "i", read_reply, 2)
+    assert [a.reply.output_tokens for a in caught.value.attempts] == [20]

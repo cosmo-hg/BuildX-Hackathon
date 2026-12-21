@@ -75,25 +75,38 @@ def _column_could_match(got: list, want: list, ordered: bool) -> bool:
     return all(map(same, *(sorted(v for v in side if is_number(v)) for side in (got, want))))
 
 
-def tables_match(got: dict, want: dict, ordered: bool) -> bool:
-    """got and want are {"columns": [...], "rows": [...]}. Extra columns in got are allowed."""
-    g, w = got["rows"], want["rows"]
-    if len(g) != len(w) or any(isinstance(v, (list, dict)) for row in g for v in row):
+def answers_match(got: list[dict], want: list[dict], ordered: bool) -> bool:
+    """True if one fixed choice of columns is right in every shop.
+
+    got and want hold one {"columns", "rows"} table per shop. Extra columns are allowed, but a column that happens to
+    be right in one shop can't be swapped for another column in the next.
+    """
+    shops = [(g["rows"], w["rows"]) for g, w in zip(got, want, strict=True)]
+    if len({tuple(g["columns"]) for g in got}) != 1:
         return False
-    if not w:
-        return True
-    width = len(want["columns"])
+    for g, w in shops:
+        if len(g) != len(w) or any(isinstance(v, (list, dict)) for row in g for v in row):
+            return False
+    shops = [(g, w) for g, w in shops if w]
     # One row of figures ("X first, then Y") only means something in the stated order.
-    in_order = len(w) == 1
+    in_order = any(len(w) == 1 for _, w in shops)
     choices = [
-        [c for c in range(len(got["columns"])) if _column_could_match([r[c] for r in g], [r[k] for r in w], ordered)]
-        for k in range(width)
+        [
+            c
+            for c in range(len(got[0]["columns"]))
+            if all(_column_could_match([r[c] for r in g], [r[k] for r in w], ordered) for g, w in shops)
+        ]
+        for k in range(len(want[0]["columns"]))
     ]
 
     def search(k: int, used: list[int]) -> bool:
-        if k == width:
-            return _rows_match([[r[c] for c in used] for r in g], w, ordered)
+        if k == len(choices):
+            return all(_rows_match([[r[c] for c in used] for r in g], w, ordered) for g, w in shops)
         allowed = (c for c in choices[k] if c not in used and not (in_order and used and c < used[-1]))
         return any(search(k + 1, [*used, c]) for c in allowed)
 
     return search(0, [])
+
+
+def tables_match(got: dict, want: dict, ordered: bool) -> bool:
+    return answers_match([got], [want], ordered)

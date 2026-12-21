@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 
 from evals.scoring import tables_match
 from siteproof import web, worker
+from siteproof.analyst import present
 from siteproof.llm import ModelError, Reply
 from siteproof.web import EXAMPLES, create_app
 
@@ -154,3 +155,12 @@ def test_half_the_traffic_example(client, con):
     count = next(n for n in range(1, 60) if sum(totals[:n]) * 2 >= sum(totals))
     with client() as c:
         assert c.get("/api/examples/half-the-traffic").json()["result"]["rows"] == [[count]]
+
+
+@pytest.mark.parametrize(
+    "value, text",
+    [(0.04, "0.0400"), (13.7326, "13.73"), (1601.875, "1,601.9"), (0.0, "0"), (None, "nothing"), (9167, "9,167")],
+)
+def test_small_numbers_are_not_rounded_away(value, text):
+    result = {"columns": ["x"], "rows": [[value]], "tables": []}
+    assert present("r", "s", result, [])["answer"] == f"x: {text}."

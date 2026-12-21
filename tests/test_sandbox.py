@@ -1,5 +1,6 @@
 """Proves the wall and the checks hold. If these fail, AI-written SQL must not run on this machine."""
 
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -169,3 +170,16 @@ def test_a_seal_that_does_not_hold_is_rejected(monkeypatch, shop):
     monkeypatch.setattr(sandbox, "mac_profile", lambda database: "(version 1)(allow default)")
     with pytest.raises(IsolationUnavailable):
         MacSandbox(shop)
+
+
+def test_a_broken_preview_does_not_spoil_the_answer(locked):
+    sql = "WITH x AS (SELECT path, CAST(path AS INTEGER) AS n FROM pages) SELECT path FROM x"
+    result = worker.run(locked, sql, steps=True)
+    assert len(result["rows"]) == 49 and result["steps"][0]["count"] is None
+
+
+def test_undefined_numbers_become_empty(locked):
+    text = worker.as_json(
+        worker.run(locked, "WITH x AS (SELECT 1/0 AS a, 0/0 AS b) SELECT a, b, 0.5 AS c FROM x", steps=True)
+    )
+    assert json.loads(text)["rows"] == [[None, None, 0.5]]

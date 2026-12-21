@@ -17,7 +17,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict
 from pathlib import Path
 
-from evals.scoring import tables_match
+from evals.scoring import answers_match
 from research.typed_plan.compiler import PlanError
 from research.typed_plan.engine import Engine
 from research.typed_plan.plan import parse
@@ -31,6 +31,7 @@ from siteproof.sandbox import MacSandbox
 
 CACHE = Path(__file__).parent / "cache"
 MAX_ROWS = 2000
+APP_ROWS = 500  # the app's own settings, so the product is measured as people use it
 CODE = Path(__file__).parent.parent
 # product: what the app does. unchecked: the same without the allowlist, to see what the check costs.
 # plan: the design that lost. The two "contrast" prompts are only in the frozen-1 tag.
@@ -91,21 +92,20 @@ def is_correct(question: dict, approach: str, attempt: Attempt, shops: Shops) ->
         return False
     if wanted != "query":
         return True
-    data = read_json(attempt.reply.text)
+    data, got = read_json(attempt.reply.text), []
     for n in range(len(shops.files)):
-        if approach != "plan":
-            got = getattr(shops, approach)[n].run(data["sql"], MAX_ROWS)
-            if "error" in got:
-                return False
-        else:
+        if approach == "plan":
             try:
                 result = shops.engines[n].run(parse(data))
             except PlanError:  # too many rows on this shop
                 return False
-            got = {"columns": result.columns, "rows": result.rows}
-        if not tables_match(got, shops.reference(n, question), question["ordered"]):
-            return False
-    return True
+            got.append({"columns": result.columns, "rows": result.rows})
+        else:
+            table = getattr(shops, approach)[n].run(data["sql"], APP_ROWS, steps=True)
+            if "error" in table:
+                return False
+            got.append(table)
+    return answers_match(got, [shops.reference(n, question) for n in range(len(got))], question["ordered"])
 
 
 def run_one(question: dict, approach: str, model, shops: Shops) -> dict:
@@ -113,9 +113,9 @@ def run_one(question: dict, approach: str, model, shops: Shops) -> dict:
         if approach == "plan":
             outcome = Planner(model, shops.engines[0]).ask(question["question"])
         else:
-            outcome = Analyst(model, getattr(shops, approach)[0], MAX_ROWS, steps=False).ask(question["question"])
+            outcome = Analyst(model, getattr(shops, approach)[0], APP_ROWS, steps=True).ask(question["question"])
     except ModelTimeout as error:
-        outcome = Outcome([Attempt(Reply("", getattr(model.model, "timeout", 0)), error=str(error))])
+        outcome = Outcome([*error.attempts, Attempt(Reply("", getattr(model.model, "timeout", 0)), error=str(error))])
     row = {k: question[k] for k in ("id", "family", "category", "label", "pair")}
     row |= {"approach": approach, "model": model.name, "attempts": []}
     for attempt in outcome.attempts:

@@ -13,7 +13,11 @@ function el(tag, options = {}, ...children) {
 function show(value) {
   if (value === null) return "none";
   if (typeof value === "boolean") return value ? "yes" : "no";
-  if (typeof value === "number") return value.toLocaleString("en", { maximumFractionDigits: 1 });
+  if (typeof value === "number") {
+    const size = Math.abs(value);
+    const precise = size >= 100 ? { maximumFractionDigits: 1 } : size >= 1 ? { maximumFractionDigits: 2 } : { maximumSignificantDigits: 3 };
+    return value.toLocaleString("en", precise);
+  }
   return value;
 }
 
@@ -28,7 +32,7 @@ function table({ columns, rows }) {
 function steps(list) {
   return el("ol", { class: "steps" }, ...list.map((s) =>
     el("li", {}, el("details", {}, el("summary", {}, s.name.replaceAll("_", " ")), table(s)),
-      el("span", { class: "count" }, `${show(s.count)} ${s.count === 1 ? "row" : "rows"}`))));
+      el("span", { class: "count" }, s.count === null ? "no preview" : `${show(s.count)} ${s.count === 1 ? "row" : "rows"}`))));
 }
 
 function details(title, text) {
