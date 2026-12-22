@@ -1,0 +1,182 @@
+{
+ "scores": {
+  "claude-haiku-5-5 | plan | 1 attempt": {
+   "questions": 60,
+   "overall": 85.0,
+   "answerable": 83.3,
+   "among_attempted": 93.0,
+   "coverage": 89.6,
+   "clarified": 100.0,
+   "refused": 87.5,
+   "confidently_wrong": 6.7,
+   "pairs_both_right": "5/5",
+   "seconds": 5.0,
+   "output_tokens": 687,
+   "overall_95": [
+    75.0,
+    93.4
+   ]
+  },
+  "claude-haiku-5-5 | plan | with repairs": {
+   "questions": 60,
+   "overall": 88.3,
+   "answerable": 87.5,
+   "among_attempted": 93.3,
+   "coverage": 93.8,
+   "clarified": 100.0,
+   "refused": 87.5,
+   "confidently_wrong": 6.7,
+   "pairs_both_right": "5/5",
+   "seconds": 5.4,
+   "output_tokens": 748,
+   "overall_95": [
+    79.4,
+    95.4
+   ]
+  },
+  "claude-haiku-5-5 | plan_contrast | 1 attempt": {
+   "questions": 60,
+   "overall": 86.7,
+   "answerable": 85.4,
+   "among_attempted": 95.3,
+   "coverage": 89.6,
+   "clarified": 100.0,
+   "refused": 87.5,
+   "confidently_wrong": 5.0,
+   "pairs_both_right": "5/5",
+   "seconds": 5.1,
+   "output_tokens": 700,
+   "overall_95": [
+    77.2,
+    94.9
+   ]
+  },
+  "claude-haiku-5-5 | plan_contrast | with repairs": {
+   "questions": 60,
+   "overall": 88.3,
+   "answerable": 87.5,
+   "among_attempted": 95.5,
+   "coverage": 91.7,
+   "clarified": 100.0,
+   "refused": 87.5,
+   "confidently_wrong": 5.0,
+   "pairs_both_right": "5/5",
+   "seconds": 5.3,
+   "output_tokens": 741,
+   "overall_95": [
+    79.4,
+    95.4
+   ]
+  },
+  "claude-haiku-5-5 | sql | 1 attempt": {
+   "questions": 60,
+   "overall": 96.7,
+   "answerable": 100.0,
+   "among_attempted": 100.0,
+   "coverage": 100.0,
+   "clarified": 75.0,
+   "refused": 87.5,
+   "confidently_wrong": 1.7,
+   "pairs_both_right": "5/5",
+   "seconds": 4.6,
+   "output_tokens": 627,
+   "overall_95": [
+    91.4,
+    100.0
+   ]
+  },
+  "claude-haiku-5-5 | sql | with repairs": {
+   "questions": 60,
+   "overall": 98.3,
+   "answerable": 100.0,
+   "among_attempted": 100.0,
+   "coverage": 100.0,
+   "clarified": 100.0,
+   "refused": 87.5,
+   "confidently_wrong": 1.7,
+   "pairs_both_right": "5/5",
+   "seconds": 4.7,
+   "output_tokens": 635,
+   "overall_95": [
+    94.7,
+    100.0
+   ]
+  },
+  "claude-haiku-5-5 | sql_contrast | 1 attempt": {
+   "questions": 60,
+   "overall": 98.3,
+   "answerable": 100.0,
+   "among_attempted": 100.0,
+   "coverage": 100.0,
+   "clarified": 75.0,
+   "refused": 100.0,
+   "confidently_wrong": 1.7,
+   "pairs_both_right": "5/5",
+   "seconds": 4.6,
+   "output_tokens": 618,
+   "overall_95": [
+    94.7,
+    100.0
+   ]
+  },
+  "claude-haiku-5-5 | sql_contrast | with repairs": {
+   "questions": 60,
+   "overall": 98.3,
+   "answerable": 100.0,
+   "among_attempted": 100.0,
+   "coverage": 100.0,
+   "clarified": 75.0,
+   "refused": 100.0,
+   "confidently_wrong": 1.7,
+   "pairs_both_right": "5/5",
+   "seconds": 4.6,
+   "output_tokens": 618,
+   "overall_95": [
+    94.7,
+    100.0
+   ]
+  }
+ },
+ "comparisons": {
+  "claude-haiku-5-5: plan minus sql": {
+   "questions": 60,
+   "only_plan_right": 0,
+   "only_sql_right": 6,
+   "difference_points": -10.0,
+   "difference_95": [
+    -18.3,
+    -3.3
+   ]
+  },
+  "claude-haiku-5-5: plan_contrast minus sql_contrast": {
+   "questions": 60,
+   "only_plan_contrast_right": 1,
+   "only_sql_contrast_right": 7,
+   "difference_points": -10.0,
+   "difference_95": [
+    -19.4,
+    -1.6
+   ]
+  },
+  "claude-haiku-5-5: plan_contrast minus plan": {
+   "questions": 60,
+   "only_plan_contrast_right": 0,
+   "only_plan_right": 0,
+   "difference_points": 0.0,
+   "difference_95": [
+    0.0,
+    0.0
+   ]
+  },
+  "claude-haiku-5-5: sql_contrast minus sql": {
+   "questions": 60,
+   "only_sql_contrast_right": 1,
+   "only_sql_right": 1,
+   "difference_points": 0.0,
+   "difference_95": [
+    -5.0,
+    4.9
+   ]
+  }
+ }
+}

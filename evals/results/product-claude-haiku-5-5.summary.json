@@ -1,0 +1,84 @@
+{
+ "scores": {
+  "claude-haiku-5-5 | product | 1 attempt": {
+   "questions": 30,
+   "overall": 96.7,
+   "answerable": 100.0,
+   "among_attempted": 100.0,
+   "coverage": 100.0,
+   "clarified": 100.0,
+   "refused": 66.7,
+   "confidently_wrong": 3.3,
+   "pairs_both_right": "2/2",
+   "seconds": 5.5,
+   "output_tokens": 872,
+   "overall_95": [
+    89.3,
+    100.0
+   ]
+  },
+  "claude-haiku-5-5 | product | with repairs": {
+   "questions": 30,
+   "overall": 96.7,
+   "answerable": 100.0,
+   "among_attempted": 100.0,
+   "coverage": 100.0,
+   "clarified": 100.0,
+   "refused": 66.7,
+   "confidently_wrong": 3.3,
+   "pairs_both_right": "2/2",
+   "seconds": 5.5,
+   "output_tokens": 872,
+   "overall_95": [
+    89.3,
+    100.0
+   ]
+  },
+  "claude-haiku-5-5 | unchecked | 1 attempt": {
+   "questions": 30,
+   "overall": 100.0,
+   "answerable": 100.0,
+   "among_attempted": 100.0,
+   "coverage": 100.0,
+   "clarified": 100.0,
+   "refused": 100.0,
+   "confidently_wrong": 0.0,
+   "pairs_both_right": "2/2",
+   "seconds": 5.6,
+   "output_tokens": 879,
+   "overall_95": [
+    100.0,
+    100.0
+   ]
+  },
+  "claude-haiku-5-5 | unchecked | with repairs": {
+   "questions": 30,
+   "overall": 100.0,
+   "answerable": 100.0,
+   "among_attempted": 100.0,
+   "coverage": 100.0,
+   "clarified": 100.0,
+   "refused": 100.0,
+   "confidently_wrong": 0.0,
+   "pairs_both_right": "2/2",
+   "seconds": 5.6,
+   "output_tokens": 879,
+   "overall_95": [
+    100.0,
+    100.0
+   ]
+  }
+ },
+ "comparisons": {
+  "claude-haiku-5-5: product minus unchecked": {
+   "questions": 30,
+   "only_product_right": 0,
+   "only_unchecked_right": 1,
+   "difference_points": -3.3,
+   "difference_95": [
+    -10.7,
+    0.0
+   ]
+  }
+ }
+}

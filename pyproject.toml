@@ -1,20 +1,44 @@
 [project]
-name = "spike-ai-backend"
+name = "siteproof"
 version = "0.1.0"
-description = "Spike AI Builder Challenge Backend"
+description = "Ask questions about website traffic and page health. Every answer shows its working."
 readme = "README.md"
-requires-python = ">=3.9"
-dependencies = [
-    "fastapi",
-    "uvicorn",
-    "pydantic",
-    "google-analytics-data",
-    "pandas",
-    "openai",
-    "python-dotenv",
-    "requests"
+requires-python = ">=3.11"
+dependencies = ["duckdb==2.0.1", "fastapi>=0.115", "httpx>=0.27", "pydantic>=2.8", "uvicorn>=0.30"]
+
+[project.scripts]
+siteproof = "siteproof.cli:main"
+
+[project.optional-dependencies]
+agent = [
+    "mcp>=2.4.0",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "pytest>=8",
+    "ruff>=0.6",
 ]
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["siteproof"]
+
+[tool.uv]
+python-preference = "only-managed"  # Homebrew's Python can't start inside the macOS seal
+
+[tool.ruff]
+line-length = 120
+extend-exclude = ["legacy"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["E501"]  # the formatter wraps code; what is left is prompts and SQL
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

@@ -1,0 +1,7 @@
+.git
+.venv
+legacy
+evals
+tests
+data
+.env

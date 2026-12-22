@@ -1,0 +1,88 @@
+[
+ {
+  "id": "rank-then-filter",
+  "pair": "order",
+  "question": "Which of my 10 most visited crawled pages have no meta description? Show their views.",
+  "model": "gpt-6-luna",
+  "reply": {
+   "kind": "query",
+   "reading": "The 10 crawled pages with the most views in the last 30 days, showing only those with no meta description and their views.",
+   "sql": "WITH page_views AS (SELECT p.path, p.description, SUM(t.views) AS views FROM pages p LEFT JOIN traffic t ON t.path = p.path AND t.date BETWEEN DATE '2026-06-01' AND DATE '2026-06-30' GROUP BY p.path, p.description), top_pages AS (SELECT path, description, views FROM page_views ORDER BY views DESC, path ASC LIMIT 10) SELECT path, views FROM top_pages WHERE description IS NULL"
+  }
+ },
+ {
+  "id": "filter-then-rank",
+  "pair": "order",
+  "question": "What are my 10 most visited crawled pages with no meta description? Show their views.",
+  "model": "gpt-6-luna",
+  "reply": {
+   "kind": "query",
+   "reading": "The 10 crawled pages with no meta description, ranked by page views over the last 30 days, including pages with zero views.",
+   "sql": "SELECT p.path, COALESCE(SUM(t.views), 0) AS views FROM pages p LEFT JOIN traffic t ON t.path = p.path AND t.date BETWEEN DATE '2026-06-01' AND DATE '2026-06-30' WHERE p.description IS NULL GROUP BY p.path ORDER BY views DESC, p.path ASC LIMIT 10"
+  }
+ },
+ {
+  "id": "slow-for-section",
+  "pair": null,
+  "question": "Which pages load slower than the average for their own section? Show both times.",
+  "model": "gpt-6-luna",
+  "reply": {
+   "kind": "query",
+   "reading": "Pages whose load time exceeds the average load time of pages in their own section, showing each page's load time and its section average.",
+   "sql": "WITH section_averages AS (SELECT section, AVG(load_ms) AS average_load_ms FROM pages GROUP BY section) SELECT p.path, p.load_ms, s.average_load_ms FROM pages p JOIN section_averages s ON p.section = s.section WHERE p.load_ms > s.average_load_ms ORDER BY p.path"
+  }
+ },
+ {
+  "id": "losing-pages",
+  "pair": null,
+  "question": "Which 5 indexable pages lost the most views in the last 30 days compared with the 30 before? Show the change.",
+  "model": "gpt-6-luna",
+  "reply": {
+   "kind": "query",
+   "reading": "The five indexable crawled pages with the largest decrease in views from the previous 30 days to the last 30 days ending 2026-06-30.",
+   "sql": "WITH page_periods AS (SELECT p.path, COALESCE(SUM(CASE WHEN t.date BETWEEN DATE '2026-06-01' AND DATE '2026-06-30' THEN t.views ELSE 0 END), 0) AS recent_views, COALESCE(SUM(CASE WHEN t.date BETWEEN DATE '2026-05-02' AND DATE '2026-05-31' THEN t.views ELSE 0 END), 0) AS previous_views FROM pages p LEFT JOIN traffic t ON t.path = p.path AND t.date BETWEEN DATE '2026-05-02' AND DATE '2026-06-30' WHERE p.indexable = TRUE GROUP BY p.path) SELECT path, recent_views - previous_views AS change FROM page_periods WHERE recent_views < previous_views ORDER BY change ASC, path ASC LIMIT 5"
+  }
+ },
+ {
+  "id": "wasted-views",
+  "pair": null,
+  "question": "Out of all last month's views, crawled pages or not, what percentage went to pages search engines can't index?",
+  "model": "gpt-6-luna",
+  "reply": {
+   "kind": "query",
+   "reading": "Percentage of June 2026 page views that went to crawled pages marked non-indexable; uncrawled pages are excluded from the numerator.",
+   "sql": "SELECT 100.0 * SUM(CASE WHEN p.indexable = FALSE THEN t.views ELSE 0 END) / NULLIF(SUM(t.views), 0) AS percentage FROM traffic t LEFT JOIN pages p ON p.path = t.path WHERE t.date BETWEEN DATE '2026-06-01' AND DATE '2026-06-30'"
+  }
+ },
+ {
+  "id": "half-the-traffic",
+  "pair": null,
+  "question": "How few pages make up half of last month's views?",
+  "model": "gpt-6-luna",
+  "reply": {
+   "kind": "query",
+   "reading": "The smallest number of pages whose combined June 2026 views reach at least half of all views.",
+   "sql": "WITH page_views AS (SELECT path, SUM(views) AS views FROM traffic WHERE date BETWEEN DATE '2026-06-01' AND DATE '2026-06-30' GROUP BY path), ranked AS (SELECT path, views, SUM(views) OVER (ORDER BY views DESC, path ASC) AS cumulative_views, SUM(views) OVER () AS total_views FROM page_views) SELECT COUNT(*) AS pages_needed FROM ranked WHERE cumulative_views - views < total_views * 0.5"
+  }
+ },
+ {
+  "id": "best-pages",
+  "pair": null,
+  "question": "What are our best pages?",
+  "model": "gpt-6-luna",
+  "reply": {
+   "kind": "clarify",
+   "question": "What do you mean by \u201cbest\u201d: most page views, most sessions, or another measure?"
+  }
+ },
+ {
+  "id": "total-users",
+  "pair": null,
+  "question": "How many unique users visited in June in total?",
+  "model": "gpt-6-luna",
+  "reply": {
+   "kind": "unsupported",
+   "reason": "The data only provides daily distinct users. It cannot determine unique users across multiple days."
+  }
+ }
+]

@@ -1,0 +1,1 @@
+This is the original hackathon version, kept for history. Don't run it: it passes AI-written text to `pandas.DataFrame.query`, which can run system commands. Its README also claims more than the code does.
